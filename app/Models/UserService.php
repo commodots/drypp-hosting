@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class UserService extends Model
 {
@@ -48,6 +49,11 @@ class UserService extends Model
     public function domainRegistration(): BelongsTo
     {
         return $this->belongsTo(DomainRegistration::class, 'service_order_item_id', 'service_order_item_id');
+    }
+
+    public function hostingAccount(): HasOne
+    {
+        return $this->hasOne(HostingAccount::class, 'service_order_item_id', 'service_order_item_id');
     }
 
     public function getStatusLabelAttribute(): string

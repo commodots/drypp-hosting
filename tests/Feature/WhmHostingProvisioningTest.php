@@ -128,6 +128,33 @@ class WhmHostingProvisioningTest extends TestCase
             && ! empty($request['password']));
     }
 
+    public function test_disk_usage_from_whm_account_summary_is_saved_for_my_services(): void
+    {
+        [, $account] = $this->createHostingAccount();
+        Http::fake(function ($request) use ($account) {
+            if (str_contains($request->url(), '/accountsummary')) {
+                return Http::response([
+                    'metadata' => ['result' => 1],
+                    'data' => ['acct' => [[
+                        'user' => $account->cpanel_username,
+                        'domain' => $account->domain_name,
+                        'diskused' => '125M',
+                        'disklimit' => '1024M',
+                    ]]],
+                ]);
+            }
+
+            return Http::response(['metadata' => ['result' => 0, 'reason' => 'Unexpected WHM request']]);
+        });
+        Mail::fake();
+
+        (new ProvisionHostingAccount($account->id))->handle(app(WhmApiClient::class));
+
+        $this->assertSame('125', data_get($account->fresh()->provider_metadata, 'usage.disk_used_mib'));
+        $this->assertSame('1024', data_get($account->fresh()->provider_metadata, 'usage.disk_limit_mib'));
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/createacct'));
+    }
+
     public function test_authentication_or_permission_errors_never_trigger_account_creation(): void
     {
         [, $account] = $this->createHostingAccount();

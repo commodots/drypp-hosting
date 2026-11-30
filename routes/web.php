@@ -17,6 +17,7 @@ use App\Http\Controllers\User\TrackingController;
 use App\Http\Controllers\User\AutomationController;
 use App\Http\Controllers\User\DomainRegistrantController;
 use App\Http\Controllers\User\DomainManagementController;
+use App\Http\Controllers\User\HostingManagementController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboard;
 use App\Http\Controllers\Admin\CampaignController as AdminCampaignController;
 use App\Http\Controllers\Admin\PackageController as AdminPackageController;
@@ -101,6 +102,8 @@ Route::middleware('auth')->group(function () {
     Route::put('/my-services/{service}/nameservers', [DomainManagementController::class, 'updateNameservers'])
         ->middleware('throttle:10,1')
         ->name('my-services.domains.nameservers.update');
+    Route::get('/my-services/{service}/manage-hosting', [HostingManagementController::class, 'show'])
+        ->name('my-services.hosting.show');
     Route::get('/my-services/{service}/domain-registrant', [DomainRegistrantController::class, 'edit'])
         ->name('my-services.domain-registrant.edit');
     Route::post('/my-services/{service}/domain-registrant', [DomainRegistrantController::class, 'store'])

@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'support_email' => env('SUPPORT_EMAIL'),
     'paystack' => [
         'secret_key' => env('PAYSTACK_SECRET_KEY'),
         'public_key' => env('PAYSTACK_PUBLIC_KEY'),

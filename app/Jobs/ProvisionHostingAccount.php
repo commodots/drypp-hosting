@@ -265,6 +265,13 @@ class ProvisionHostingAccount implements ShouldQueue
             'ip_address' => $this->safeString(data_get($whmData, 'ip')),
             'nameserver' => $this->safeString(data_get($whmData, 'nameserver')),
         ]);
+        $usage = array_filter([
+            'disk_used_mib' => $this->safeUsageValue(data_get($whmData, 'diskused')),
+            'disk_limit_mib' => $this->safeUsageValue(data_get($whmData, 'disklimit'), true),
+        ], fn ($value) => $value !== null);
+        if ($usage !== []) {
+            $safeProviderData['usage'] = $usage;
+        }
 
         DB::transaction(function () use ($account, $whmData, $extra, $safeProviderData): void {
             $lockedAccount = HostingAccount::query()->lockForUpdate()->findOrFail($account->id);
@@ -350,6 +357,23 @@ class ProvisionHostingAccount implements ShouldQueue
         }
 
         return Str::limit(trim($value), 255, '');
+    }
+
+    private function safeUsageValue(mixed $value, bool $allowUnlimited = false): ?string
+    {
+        if (! is_scalar($value)) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+        if ($allowUnlimited && strtolower($value) === 'unlimited') {
+            return 'unlimited';
+        }
+        if (! preg_match('/^\d+(?:\.\d+)?(?:\s*(?:mib|mb|m))?$/i', $value)) {
+            return null;
+        }
+
+        return preg_replace('/\s*(?:mib|mb|m)$/i', '', $value);
     }
 
     public function failed(Throwable $exception): void
