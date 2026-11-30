@@ -13,7 +13,9 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -24,14 +26,15 @@ class ProvisionHostingAccount implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 4;
+
     public array $backoff = [60, 300, 900, 1800];
+
     public int $timeout = 90;
 
     public function __construct(
         public int $hostingAccountId,
         public bool $reconcileOnly = false
-    ) {
-    }
+    ) {}
 
     public function middleware(): array
     {
@@ -272,13 +275,16 @@ class ProvisionHostingAccount implements ShouldQueue
         if ($usage !== []) {
             $safeProviderData['usage'] = $usage;
         }
+        $billingPeriod = $account->orderItem?->billing_period ?: $account->package?->billing_cycle;
 
-        DB::transaction(function () use ($account, $whmData, $extra, $safeProviderData): void {
+        DB::transaction(function () use ($account, $whmData, $extra, $safeProviderData, $billingPeriod): void {
             $lockedAccount = HostingAccount::query()->lockForUpdate()->findOrFail($account->id);
             $metadata = $lockedAccount->provider_metadata ?? [];
+            $activatedAt = $lockedAccount->activated_at ?: now();
+            $expiresAt = $lockedAccount->expires_at ?: $this->expiryFromBillingPeriod($activatedAt, $billingPeriod);
             $metadata = array_merge($metadata, $safeProviderData, $extra, [
                 'provider' => 'verpex_whm',
-                'activated_at' => $metadata['activated_at'] ?? now()->toIso8601String(),
+                'activated_at' => $metadata['activated_at'] ?? $activatedAt->toIso8601String(),
             ]);
             unset(
                 $metadata['last_error'],
@@ -296,7 +302,8 @@ class ProvisionHostingAccount implements ShouldQueue
                 'status' => 'active',
                 'provisioning_mode' => 'automatic',
                 'external_account_id' => (string) (data_get($whmData, 'user') ?: $lockedAccount->cpanel_username),
-                'activated_at' => $lockedAccount->activated_at ?: now(),
+                'activated_at' => $activatedAt,
+                'expires_at' => $expiresAt,
                 'provider_metadata' => $metadata,
             ])->save();
         });
@@ -308,6 +315,23 @@ class ProvisionHostingAccount implements ShouldQueue
 
     private function syncLocalActivation(HostingAccount $account): void
     {
+        $activatedAt = $account->activated_at ?: now();
+        $billingPeriod = $account->orderItem?->billing_period ?: $account->package?->billing_cycle;
+        $expiresAt = $account->expires_at ?: $this->expiryFromBillingPeriod($activatedAt, $billingPeriod);
+        if (! $account->activated_at || (! $account->expires_at && $expiresAt)) {
+            $account->update([
+                'activated_at' => $activatedAt,
+                'expires_at' => $expiresAt,
+            ]);
+            $account->refresh();
+        }
+        if (! $account->expires_at) {
+            Log::warning('Active hosting account has no expiry date because its billing period is unknown.', [
+                'hosting_account_id' => $account->id,
+                'service_order_item_id' => $account->service_order_item_id,
+            ]);
+        }
+
         $serviceQuery = UserService::query()
             ->where('user_id', $account->user_id)
             ->where('service_order_id', $account->service_order_id)
@@ -320,11 +344,15 @@ class ProvisionHostingAccount implements ShouldQueue
         foreach ($serviceQuery->get() as $service) {
             $metadata = $service->metadata ?? [];
             $metadata['cpanel_username'] = $account->cpanel_username;
-            $service->update([
+            $attributes = [
                 'status' => 'active',
                 'started_at' => $service->started_at ?: $account->activated_at ?: now(),
                 'metadata' => $metadata,
-            ]);
+            ];
+            if ($account->expires_at) {
+                $attributes['expires_at'] = $account->expires_at;
+            }
+            $service->update($attributes);
         }
 
         if ($account->service_order_item_id) {
@@ -332,6 +360,16 @@ class ProvisionHostingAccount implements ShouldQueue
         } elseif ($account->order && ! $account->order->items()->exists()) {
             $account->order->update(['status' => 'fulfilled']);
         }
+    }
+
+    private function expiryFromBillingPeriod(Carbon $activatedAt, ?string $billingPeriod): ?Carbon
+    {
+        return match ($billingPeriod) {
+            'monthly' => $activatedAt->copy()->addMonthNoOverflow(),
+            'quarterly' => $activatedAt->copy()->addMonthsNoOverflow(3),
+            'yearly' => $activatedAt->copy()->addYearNoOverflow(),
+            default => null,
+        };
     }
 
     private function notifyCustomer(HostingAccount $account): void

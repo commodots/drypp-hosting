@@ -16,3 +16,4 @@ Schedule::command('inbox:health')->everyTenMinutes();
 Schedule::command('app:reset-health-stats')->daily();
 Schedule::command('spam:check')->everyFiveMinutes();
 Schedule::command('orders:expire-unpaid')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('services:queue-expiry-reminders')->daily()->withoutOverlapping();

@@ -116,11 +116,16 @@ class WhmHostingProvisioningTest extends TestCase
         $this->assertSame('drstable1234', $account->cpanel_username);
         $this->assertSame('drstable1234', $account->external_account_id);
         $this->assertNotNull($account->activated_at);
+        $this->assertSame(
+            $account->activated_at->copy()->addYearNoOverflow()->toDateString(),
+            $account->expires_at->toDateString()
+        );
         $this->assertNotNull($account->activation_notified_at);
         $this->assertSame('192.0.2.10', data_get($account->provider_metadata, 'ip_address'));
         $this->assertArrayNotHasKey('whm_result', $account->provider_metadata);
         $this->assertArrayNotHasKey('password', $account->provider_metadata);
         $this->assertSame('active', $service->status);
+        $this->assertSame($account->expires_at->toDateString(), $service->expires_at->toDateString());
         $this->assertSame('fulfilled', $account->orderItem->fresh()->fulfillment_status);
         Http::assertSent(fn ($request) => str_contains($request->url(), '/createacct')
             && $request['pkgname'] === 'standard_whm'
