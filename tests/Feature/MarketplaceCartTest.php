@@ -22,6 +22,7 @@ class MarketplaceCartTest extends TestCase
     public function test_guest_cart_merges_on_login_and_creates_one_multi_item_order_at_server_prices(): void
     {
         config()->set('services.paystack.currencies', ['USD', 'NGN']);
+        config()->set('services.porkbun.sandbox', false);
         Http::fake([
             'https://api.porkbun.com/api/json/v3/domain/checkDomain/*' => Http::response([
                 'status' => 'SUCCESS',
@@ -160,6 +161,7 @@ class MarketplaceCartTest extends TestCase
     public function test_guest_cart_merges_when_the_visitor_registers(): void
     {
         config()->set('services.paystack.currencies', ['USD', 'NGN']);
+        config()->set('services.porkbun.sandbox', false);
         Notification::fake();
         Http::fake([
             'https://api.porkbun.com/api/json/v3/domain/checkDomain/*' => Http::response([

@@ -407,8 +407,10 @@ class CartService
         $availability = $this->porkbun->checkAvailability($domain);
         $response = data_get($availability, 'json.response', []);
         $available = strtolower((string) data_get($response, 'avail', data_get($response, 'availability', '')));
+        $sandboxResponse = (bool) data_get($response, 'sandbox', false);
+        $sandboxConfigured = (bool) config('services.porkbun.sandbox', true);
         if (! $availability['successful'] || ! in_array($available, ['yes', 'available'], true)
-            || (bool) data_get($response, 'sandbox', false)) {
+            || $sandboxResponse !== $sandboxConfigured) {
             throw new RuntimeException('Live domain availability could not be confirmed for '.$domain.'.');
         }
 
@@ -418,6 +420,12 @@ class CartService
         }
 
         $tld = strtolower(substr(strrchr($domain, '.'), 1));
+        foreach (array_keys(data_get($pricing, 'json.response', [])) as $candidateTld) {
+            $candidateTld = strtolower((string) $candidateTld);
+            if (str_ends_with(strtolower($domain), '.'.$candidateTld) && strlen($candidateTld) > strlen($tld)) {
+                $tld = $candidateTld;
+            }
+        }
         $tldPricing = data_get($pricing, 'json.response.'.$tld);
         $registration = data_get($tldPricing, 'registration');
         if (is_array($registration)) {

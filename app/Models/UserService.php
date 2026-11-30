@@ -45,6 +45,11 @@ class UserService extends Model
         return $this->belongsTo(ServiceOrderItem::class, 'service_order_item_id');
     }
 
+    public function domainRegistration(): BelongsTo
+    {
+        return $this->belongsTo(DomainRegistration::class, 'service_order_item_id', 'service_order_item_id');
+    }
+
     public function getStatusLabelAttribute(): string
     {
         return str($this->status)->replace('_', ' ')->title()->toString();

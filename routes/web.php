@@ -15,6 +15,7 @@ use App\Http\Controllers\User\ContactGroupController;
 use App\Http\Controllers\User\ReportController;
 use App\Http\Controllers\User\TrackingController;
 use App\Http\Controllers\User\AutomationController;
+use App\Http\Controllers\User\DomainRegistrantController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboard;
 use App\Http\Controllers\Admin\CampaignController as AdminCampaignController;
 use App\Http\Controllers\Admin\PackageController as AdminPackageController;
@@ -79,6 +80,11 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     Route::get('/settings', [ProfileController::class, 'edit'])->name('settings.index');
     Route::get('/my-services', [ServiceController::class, 'index'])->name('my-services.index');
+    Route::get('/my-services/{service}/domain-registrant', [DomainRegistrantController::class, 'edit'])
+        ->name('my-services.domain-registrant.edit');
+    Route::post('/my-services/{service}/domain-registrant', [DomainRegistrantController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('my-services.domain-registrant.store');
     Route::get('/hosting', [HostingController::class, 'index'])->name('hosting.index');
     Route::post('/hosting/packages/{hostingPackage}/order', [HostingController::class, 'order'])->name('hosting.order');
     Route::get('/checkout/start', [CheckoutController::class, 'start'])->name('checkout.start');

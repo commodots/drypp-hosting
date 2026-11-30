@@ -35,12 +35,12 @@ The existing seed creates `admin@drypp.com` with password `password` for local d
 
 - **Paystack:** hosted checkout initialization, server-side transaction verification, signed webhook verification, idempotent payment/service creation, and transaction records are implemented. Configure `PAYSTACK_SECRET_KEY` and test using Paystack test credentials before accepting real money. Set `PAYSTACK_CURRENCIES` explicitly to currencies confirmed on the merchant account; the sample `.env.example` enables NGN and USD, while the code fallback still includes NGN and USD if the variable is omitted. Confirm USD is enabled for the merchant account in Paystack. If callback or webhook verification is interrupted, safely reconcile with `php artisan paystack:reconcile <reference>`; do not ask customers to pay again.
 - **Marketplace cart:** guest carts use random server-side session tokens and merge into the customer's cart at login or registration. Prices are calculated from the USD catalogue and rechecked with Porkbun before order creation. NGN checkout uses the configured USD-to-NGN display rate and is available only when NGN is enabled in `PAYSTACK_CURRENCIES`. Apply pending migrations with `php artisan migrate` before deploying this workflow.
-- **Porkbun:** credentials are prepared in configuration, but live domain availability, registration, renewal and DNS API calls are not yet implemented. The domain field validates syntax only; it does not promise availability or register a domain.
+- **Porkbun:** one API client handles availability, pricing, registration, renewal, domain lookup, contacts, nameservers, DNS records and gated transfers. After payment, customers submit registrant details and explicit consent from My Services; details are encrypted at rest. Registration rechecks availability, TLD API eligibility and the saved registrar-price snapshot, uses an idempotency key, records expiry, and updates the customer service record. Ambiguous results are marked unknown; `php artisan porkbun:reconcile-registration <id>` only checks registrar state and never submits a new registration. Use sandbox credentials with `PORKBUN_SANDBOX=true` and Paystack test credentials for end-to-end testing; the app rejects a provider response that does not match the configured mode. Before production, set `PORKBUN_SANDBOX=false` and verify Porkbun API permissions, account credit, and that your account is authorized to register domains for customers. Renewal and transfer customer workflows are not enabled; transfers default to disabled (`PORKBUN_TRANSFERS_ENABLED=false`).
 - **Verpex WHM/cPanel:** server/package configuration and order records are implemented, but WHM account creation, usage sync, secure cPanel login and DNS automation are not yet connected. Paid accounts remain `pending_provisioning` until the provider connector is added.
 - **Lead generation:** the customer-facing page is a placeholder. Automated sourcing and delivery require a selected authorized data provider, package definitions, privacy review and usage limits.
 - **Free website offer:** eligibility is configurable per hosting package. The website delivery workflow/project tracker is a later phase.
 
-Domain costs seeded in `DatabaseSeeder` are examples only. Replace them with verified costs before publishing prices. The current checkout charges for hosting only, not domain registration.
+Domain costs seeded in `DatabaseSeeder` are examples only. Replace them with verified costs before publishing prices. Porkbun registration uses the merchant account's USD credit; confirm account credit and pricing before enabling production checkout.
 
 ## Integration environment variables
 
@@ -59,7 +59,7 @@ Keep secrets only in the private `.env` file or deployment secret manager. The p
 
 ## Validation performed
 
-All PHP source, route, migration, seeder and test files passed `php -l` syntax checks in the build environment. Full Laravel route/test execution could not be completed in that environment because its PHP CLI lacks the DOM extension required by Laravel's console renderer. Run the test suite in your local PHP/XAMPP environment after installing the Composer dependencies.
+The focused Porkbun registration feature tests pass, covering successful idempotent fulfillment, registrar price drift and an ambiguous registration response reconciled without a second purchase. PHP syntax checks pass for the new registration files. Run the full Laravel test suite and sandbox against a Porkbun test key before production deployment; live merchant currency/account capability cannot be confirmed from repository tests.
 
 
 ### Hosting pricing note

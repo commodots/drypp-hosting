@@ -14,6 +14,7 @@ return [
         'sandbox' => env('PORKBUN_SANDBOX', true),
         'base_url' => env('PORKBUN_BASE_URL', 'https://api.porkbun.com/api/json/v3'),
         'markup_percent' => env('PORKBUN_MARKUP_PERCENT', 40),
+        'transfers_enabled' => env('PORKBUN_TRANSFERS_ENABLED', false),
     ],
     'verpex' => [
         'whm_host' => env('VERPEX_WHM_HOST'),

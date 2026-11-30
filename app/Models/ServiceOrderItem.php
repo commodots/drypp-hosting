@@ -16,6 +16,8 @@ class ServiceOrderItem extends Model
         'pending_fulfillment',
         'fulfilled',
         'registration_failed',
+        'registration_unknown',
+        'contact_sync_pending',
         'provisioning_failed',
         'fulfillment_failed',
         'cancelled',

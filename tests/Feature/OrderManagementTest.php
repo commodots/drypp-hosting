@@ -93,6 +93,7 @@ class OrderManagementTest extends TestCase
     public function test_expired_order_releases_domain_and_hosting_reservations_for_cart_recheckout(): void
     {
         config()->set('services.paystack.currencies', ['USD']);
+        config()->set('services.porkbun.sandbox', false);
         Http::fake([
             'https://api.porkbun.com/api/json/v3/domain/checkDomain/*' => Http::response([
                 'status' => 'SUCCESS',
