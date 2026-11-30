@@ -59,6 +59,9 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/provisioning/{account}/retry', [HostingAdminController::class, 'retryProvisioning'])
         ->middleware('throttle:10,1')
         ->name('provisioning.retry');
+    Route::post('/provisioning/{account}/reconcile', [HostingAdminController::class, 'reconcileProvisioning'])
+        ->middleware('throttle:10,1')
+        ->name('provisioning.reconcile');
     Route::get('/domain-pricing', [HostingAdminController::class, 'domainPricing'])->name('domain-pricing.index');
     Route::get('/domains', [OperationsController::class, 'domains'])->name('domains.index');
     Route::get('/customers', [OperationsController::class, 'customers'])->name('customers.index');

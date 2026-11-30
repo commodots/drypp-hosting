@@ -192,6 +192,9 @@ class CartService
         if (! $package->is_active || (float) $package->price_usd <= 0) {
             throw new RuntimeException('This hosting package is unavailable or has no valid USD price.');
         }
+        if (blank($package->whm_package_name)) {
+            throw new RuntimeException('This hosting package is temporarily unavailable while its WHM package mapping is configured.');
+        }
 
         $domain = strtolower(trim($domain));
         $cart = $this->current($request);
@@ -247,6 +250,9 @@ class CartService
         abort_unless($item->cart_id === $cart->id && $item->item_type === 'hosting', 404);
         if (! $package->is_active || (float) $package->price_usd <= 0) {
             throw new RuntimeException('This hosting package is unavailable or has no valid USD price.');
+        }
+        if (blank($package->whm_package_name)) {
+            throw new RuntimeException('This hosting package is temporarily unavailable while its WHM package mapping is configured.');
         }
 
         return DB::transaction(function () use ($cart, $item, $package) {

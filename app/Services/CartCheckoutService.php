@@ -187,6 +187,7 @@ class CartCheckoutService
         foreach ($hostingItems as $item) {
             $package = $item->hostingPackage;
             if (! $package || ! $package->is_active || (float) $package->price_usd <= 0
+                || blank($package->whm_package_name)
                 || $item->billing_period !== $package->billing_cycle) {
                 throw new RuntimeException('A hosting package or its billing period changed. Review your cart.');
             }

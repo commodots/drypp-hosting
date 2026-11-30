@@ -12,7 +12,9 @@ class DomainSearchController extends Controller
     {
         $domain = strtolower(trim((string) $request->query('domain', '')));
         $results = [];
-        $packages = HostingPackage::query()->where('is_active', true)->orderBy('price_usd')->get();
+        $packages = HostingPackage::query()->where('is_active', true)
+            ->whereNotNull('whm_package_name')->where('whm_package_name', '!=', '')
+            ->orderBy('price_usd')->get();
 
         if ($domain !== '') {
             if (!preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $domain)) {

@@ -23,7 +23,7 @@
                             <th>Server</th>
                             <th>Order</th>
                             <th>Status</th>
-                            <th>Expires</th>
+                            <th>Activated / expires</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -33,6 +33,7 @@
                                     @if ($account->cpanel_username)
                                         <br><span>cPanel: {{ $account->cpanel_username }}</span>
                                     @endif
+                                    <br><span>WHM ID: {{ $account->external_account_id ?: '—' }}</span>
                                 </td>
                                 <td>{{ $account->user?->name }}<br><span>{{ $account->user?->email }}</span></td>
                                 <td>{{ $account->package?->name ?: '—' }}</td>
@@ -41,7 +42,8 @@
                                 <td><span class="admin-status"
                                         data-state="{{ str_contains($account->status, 'failed') || $account->status === 'suspended' ? 'failed' : ($account->status === 'active' ? 'active' : 'pending') }}">{{ str_replace('_', ' ', ucfirst($account->status)) }}</span>
                                 </td>
-                                <td>{{ $account->expires_at?->format('M j, Y') ?: 'Not recorded' }}</td>
+                                <td>{{ $account->activated_at?->format('M j, Y') ?: 'Not recorded' }}
+                                    <br><span>Expires {{ $account->expires_at?->format('M j, Y') ?: 'not recorded' }}</span></td>
                             </tr>
                         @endforeach
                     </tbody>

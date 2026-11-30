@@ -401,6 +401,7 @@ class PaystackPaymentService
                             'hosting_package_id' => $item->hosting_package_id,
                             'service_order_id' => $lockedOrder->id,
                             'domain_name' => strtolower($item->domain_name),
+                            'cpanel_username' => $this->uniqueCpanelUsername(),
                             'status' => 'pending_provisioning',
                             'provisioning_mode' => 'automatic',
                             'provider_metadata' => ['note' => 'Payment verified. Hosting account is queued for Verpex WHM provisioning.'],
@@ -468,6 +469,7 @@ class PaystackPaymentService
                     'hosting_server_id' => $lockedOrder->hosting_server_id,
                     'hosting_package_id' => $lockedOrder->hosting_package_id,
                     'domain_name' => strtolower($lockedOrder->domain_name),
+                    'cpanel_username' => $this->uniqueCpanelUsername(),
                     'status' => 'pending_provisioning',
                     'provisioning_mode' => 'automatic',
                     'provider_metadata' => ['note' => 'Payment verified. Hosting account is queued for Verpex WHM provisioning.'],
@@ -564,6 +566,15 @@ class PaystackPaymentService
         $majorAmount = (float) ($order->amount ?? 0);
         if ($majorAmount <= 0) $majorAmount = (float) ($order->amount_ngn ?? 0);
         return (int) round($majorAmount * 100);
+    }
+
+    private function uniqueCpanelUsername(): string
+    {
+        do {
+            $username = 'dr'.Str::lower(Str::random(8));
+        } while (HostingAccount::query()->where('cpanel_username', $username)->exists());
+
+        return $username;
     }
 
     private function recordInitializationFailure(PaymentTransaction $attempt, string $status, string $reason): void

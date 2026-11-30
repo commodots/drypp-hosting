@@ -17,12 +17,13 @@
                 <table class="admin-table">
                     <thead>
                         <tr>
-                            <th>Domain</th>
+                            <th>Domain / WHM account</th>
                             <th>Customer</th>
                             <th>Package / server</th>
                             <th>Order</th>
                             <th>Status</th>
                             <th>Last error</th>
+                            <th>cPanel username / WHM ID</th>
                             <th>Action</th>
                         </tr>
                     </thead>
@@ -40,17 +41,28 @@
                                 </td>
                                 <td>{{ $account->status === 'provisioning_failed' ? \Illuminate\Support\Str::limit(data_get($account->provider_metadata, 'last_error', data_get($account->provider_metadata, 'dispatch_error', 'No error detail recorded.')), 90) : '—' }}
                                 </td>
+                                <td>{{ $account->cpanel_username ?: '—' }}<br><span>WHM ID: {{ $account->external_account_id ?: '—' }}</span></td>
                                 <td>
-                                    @if ($account->status === 'provisioning_failed' && $account->order?->status === 'paid')
-                                        <form method="POST" action="{{ route('admin.provisioning.retry', $account) }}"
-                                            onsubmit="return confirm('Queue this hosting provisioning job again?')">
-                                            @csrf<button class="admin-button admin-button-primary"
-                                                type="submit">Retry</button></form>
-                                    @elseif($account->status === 'provisioning_failed')
-                                        <span>Paid order required</span>
-                                    @else
-                                        <span>Queued</span>
-                                    @endif
+                                    <div class="flex flex-col gap-2">
+                                        @if ($account->status === 'provisioning_failed' && in_array($account->order?->status, ['paid', 'processing', 'partially_fulfilled', 'fulfilled'], true))
+                                            <form method="POST" action="{{ route('admin.provisioning.retry', $account) }}"
+                                                onsubmit="return confirm('Retry this hosting account? WHM will be checked before any account creation.')">
+                                                @csrf<button class="admin-button admin-button-primary" type="submit">Retry</button></form>
+                                        @elseif($account->status === 'provisioning_failed')
+                                            <span>Paid order required</span>
+                                        @else
+                                            <span>Queued</span>
+                                        @endif
+                                        @if(in_array($account->status, ['pending_provisioning', 'provisioning_failed'], true)
+                                            && in_array($account->order?->status, ['paid', 'processing', 'partially_fulfilled', 'fulfilled'], true))
+                                            <form method="POST" action="{{ route('admin.provisioning.reconcile', $account) }}"
+                                                onsubmit="return confirm('Check WHM for an existing account? This action will not create one.')">
+                                                @csrf<button class="admin-button" type="submit">Reconcile</button></form>
+                                        @endif
+                                        @if($account->activated_at)
+                                            <span>Activated {{ $account->activated_at->format('M j, Y H:i') }}</span>
+                                        @endif
+                                    </div>
                                 </td>
                             </tr>
                         @endforeach

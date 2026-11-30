@@ -33,9 +33,12 @@ class HostingCatalogueTest extends TestCase
         $this->assertSame('49.99', number_format((float) $business->price_usd, 2, '.', ''));
         $this->assertSame('99.99', number_format((float) $professional->price_usd, 2, '.', ''));
 
-        $this->assertTrue($standard->is_active);
-        $this->assertTrue($business->is_active);
-        $this->assertTrue($professional->is_active);
+        $this->assertFalse($standard->is_active);
+        $this->assertFalse($business->is_active);
+        $this->assertFalse($professional->is_active);
+        $this->assertNull($standard->whm_package_name);
+        $this->assertNull($business->whm_package_name);
+        $this->assertNull($professional->whm_package_name);
     }
 
     public function test_usd_hosting_orders_are_sent_to_paystack_in_usd(): void

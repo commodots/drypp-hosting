@@ -150,4 +150,45 @@ class AdminInterfaceTest extends TestCase
         ]);
         Queue::assertNothingPushed();
     }
+
+    public function test_admin_can_queue_a_read_only_whm_reconciliation(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $customer = User::factory()->create();
+        $package = HostingPackage::create([
+            'name' => 'Standard',
+            'slug' => 'standard-hosting-admin-reconcile-test',
+            'price_ngn' => 0,
+            'price_usd' => 30,
+        ]);
+        $server = HostingServer::create(['name' => 'Shared 01']);
+        $order = ServiceOrder::create([
+            'user_id' => $customer->id,
+            'hosting_server_id' => $server->id,
+            'hosting_package_id' => $package->id,
+            'order_number' => 'DRY-TEST-003',
+            'amount_ngn' => 0,
+            'amount' => 30,
+            'currency' => 'USD',
+            'status' => 'paid',
+        ]);
+        $account = HostingAccount::create([
+            'user_id' => $customer->id,
+            'hosting_server_id' => $server->id,
+            'hosting_package_id' => $package->id,
+            'service_order_id' => $order->id,
+            'domain_name' => 'reconcile.test',
+            'status' => 'provisioning_failed',
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.provisioning.reconcile', $account))
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        Queue::assertPushed(ProvisionHostingAccount::class, fn ($job) => $job->hostingAccountId === $account->id
+            && $job->reconcileOnly === true);
+        $this->assertSame('provisioning_failed', $account->fresh()->status);
+    }
 }

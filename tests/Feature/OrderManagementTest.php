@@ -295,6 +295,7 @@ class OrderManagementTest extends TestCase
         return HostingPackage::create([
             'name' => 'Standard Hosting',
             'slug' => $slug,
+            'whm_package_name' => 'standard_whm',
             'description' => 'Hosting used by order management tests.',
             'price_ngn' => 45000,
             'price_usd' => 30,

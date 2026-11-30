@@ -13,7 +13,9 @@ class HostingController extends Controller
 {
     public function index(Request $request, CartService $carts)
     {
-        $packages = HostingPackage::where('is_active', true)->orderBy('price_usd')->orderBy('price_ngn')->get();
+        $packages = HostingPackage::query()->where('is_active', true)
+            ->whereNotNull('whm_package_name')->where('whm_package_name', '!=', '')
+            ->orderBy('price_usd')->orderBy('price_ngn')->get();
         $accounts = HostingAccount::with(['package','server'])->where('user_id', auth()->id())->latest()->get();
         $orders = ServiceOrder::with('hostingPackage')->where('user_id', auth()->id())->latest()->take(10)->get();
         $cartCount = $carts->current($request)->items()->count();

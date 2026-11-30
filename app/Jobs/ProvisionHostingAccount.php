@@ -6,11 +6,15 @@ use App\Models\HostingAccount;
 use App\Models\ServiceOrderItem;
 use App\Models\UserService;
 use App\Services\Hosting\WhmApiClient;
+use App\Services\Hosting\WhmApiException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
@@ -23,83 +27,280 @@ class ProvisionHostingAccount implements ShouldQueue
     public array $backoff = [60, 300, 900, 1800];
     public int $timeout = 90;
 
-    public function __construct(public int $hostingAccountId)
+    public function __construct(
+        public int $hostingAccountId,
+        public bool $reconcileOnly = false
+    ) {
+    }
+
+    public function middleware(): array
     {
+        return [(new WithoutOverlapping('hosting-account-'.$this->hostingAccountId))->expireAfter(180)];
     }
 
     public function handle(WhmApiClient $whm): void
     {
-        $account = HostingAccount::with(['user', 'package'])->findOrFail($this->hostingAccountId);
+        $account = HostingAccount::with(['user', 'package', 'server', 'order', 'orderItem'])
+            ->findOrFail($this->hostingAccountId);
+
         if ($account->status === 'active' && $account->cpanel_username) {
+            $this->syncLocalActivation($account);
+            $this->notifyCustomer($account);
+
             return;
         }
 
-        if (! $account->package || ! $account->user) {
-            throw new RuntimeException('Hosting account is missing its customer or package relationship.');
+        $this->assertPaidOrder($account);
+        $this->assertProvisioningConfiguration($account);
+        $account = $this->reserveUsername($account);
+
+        $existing = $this->lookupByUsername($whm, $account->cpanel_username);
+        if ($existing) {
+            $this->assertMatchingAccount($existing, $account);
+            $this->markProvisioned($account, $existing, ['reconciled_existing_account' => true]);
+
+            return;
         }
 
-        $username = $account->cpanel_username;
-        if (! $username) {
-            $username = 'dr'.Str::lower(Str::random(8));
-            $account->update(['cpanel_username' => $username, 'provisioning_mode' => 'automatic']);
+        $existing = $this->lookupByDomain($whm, $account->domain_name);
+        if ($existing) {
+            $this->assertMatchingAccount($existing, $account);
+            $this->markProvisioned($account, $existing, ['reconciled_existing_account' => true]);
+
+            return;
         }
 
-        // A previous request may have reached WHM even if the network timed out.
-        // Reconcile by the stable username before attempting account creation again.
+        if ($this->reconcileOnly) {
+            $this->recordConfirmedAbsence($account);
+
+            return;
+        }
+
+        $packageName = trim((string) $account->package->whm_package_name);
         try {
-            $existing = $whm->accountSummary($username);
-            $existingAccount = data_get($existing, 'data.acct.0', data_get($existing, 'acct.0'));
-            if (is_array($existingAccount)) {
-                $existingDomain = strtolower((string) data_get($existingAccount, 'domain', ''));
-                if ($existingDomain !== strtolower($account->domain_name)) {
-                    throw new RuntimeException('The generated cPanel username is already assigned to a different domain.');
+            $created = $whm->createAccount([
+                'username' => $account->cpanel_username,
+                'domain' => $account->domain_name,
+                'password' => Str::random(40),
+                'contactemail' => $account->user->email,
+                'pkgname' => $packageName,
+            ]);
+        } catch (WhmApiException $exception) {
+            if ($exception->category === 'domain_exists') {
+                $existing = $this->lookupByDomain($whm, $account->domain_name);
+                if ($existing) {
+                    $this->assertMatchingAccount($existing, $account);
+                    $this->markProvisioned($account, $existing, ['reconciled_after_domain_conflict' => true]);
+
+                    return;
                 }
-                $this->markProvisioned($account, $existingAccount, ['reconciled_existing_account' => true]);
-                return;
             }
-        } catch (RuntimeException $exception) {
-            // accountsummary can report that an account does not exist. Continue to create it;
-            // actual API/network errors will be caught by the createacct call below.
-            if (str_contains(strtolower($exception->getMessage()), 'different domain')) {
-                throw $exception;
-            }
+
+            throw $exception;
         }
 
-        $packageName = trim((string) ($account->package->whm_package_name ?: $account->package->slug));
-        if ($packageName === '') {
-            throw new RuntimeException('No WHM package name is mapped to this Drypp hosting package.');
-        }
-
-        $password = Str::random(40);
-        $created = $whm->createAccount([
-            'username' => $username,
-            'domain' => strtolower($account->domain_name),
-            'password' => $password,
-            'contactemail' => $account->user->email,
-            'pkgname' => $packageName,
-        ]);
-
-        $data = data_get($created, 'data', []);
-        $this->markProvisioned($account, is_array($data) ? $data : [], [
+        $createdAccount = data_get($created, 'data', []);
+        $createdAccount = is_array($createdAccount) ? $createdAccount : [];
+        $createdAccount['user'] = $createdAccount['user'] ?? $account->cpanel_username;
+        $createdAccount['domain'] = $createdAccount['domain'] ?? $account->domain_name;
+        $this->markProvisioned($account, $createdAccount, [
             'whm_package' => $packageName,
             'created_at' => now()->toIso8601String(),
         ]);
     }
 
+    private function assertPaidOrder(HostingAccount $account): void
+    {
+        if (! $account->user || ! $account->package || ! $account->order
+            || ! in_array($account->order->status, ['paid', 'processing', 'partially_fulfilled', 'fulfilled'], true)) {
+            throw new RuntimeException('Hosting account provisioning requires a verified paid order and valid customer/package records.');
+        }
+
+        if ($account->orderItem
+            && ($account->orderItem->item_type !== 'hosting'
+                || $account->orderItem->service_order_id !== $account->service_order_id
+                || $account->orderItem->hosting_package_id !== $account->hosting_package_id
+                || strtolower((string) $account->orderItem->domain_name) !== strtolower((string) $account->domain_name))) {
+            throw new RuntimeException('The hosting account does not match its paid order item.');
+        }
+    }
+
+    private function assertProvisioningConfiguration(HostingAccount $account): void
+    {
+        $domain = strtolower(trim((string) $account->domain_name));
+        if (strlen($domain) > 253 || ! filter_var($domain, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+            || ! str_contains($domain, '.')) {
+            throw new RuntimeException('The hosting domain is invalid.');
+        }
+        if (! preg_match('/^[a-z0-9_-]{1,100}$/i', trim((string) $account->package->whm_package_name))) {
+            throw new WhmApiException('package_unavailable', 'This hosting package does not have an exact WHM package mapping.');
+        }
+        if (! $account->server || ! $account->server->is_active || $account->server->provider !== 'verpex') {
+            throw new RuntimeException('The assigned Verpex hosting server is unavailable.');
+        }
+
+        $countedStatuses = ['pending_provisioning', 'active', 'suspended'];
+        $isCurrentlyCounted = in_array($account->status, $countedStatuses, true);
+        $totalAccounts = HostingAccount::query()
+            ->where('hosting_server_id', $account->server->id)
+            ->whereIn('status', $countedStatuses)
+            ->count() + ($isCurrentlyCounted ? 0 : 1);
+        $packageAccounts = HostingAccount::query()
+            ->where('hosting_server_id', $account->server->id)
+            ->where('hosting_package_id', $account->package->id)
+            ->whereIn('status', $countedStatuses)
+            ->count() + ($isCurrentlyCounted ? 0 : 1);
+        $packageLimit = (int) data_get(
+            $account->server->package_capacity,
+            $account->package->slug,
+            $account->package->max_accounts_per_server
+        );
+        if ($totalAccounts > (int) $account->server->max_accounts || $packageAccounts > $packageLimit) {
+            throw new RuntimeException('The assigned hosting server or package is over its configured account capacity.');
+        }
+    }
+
+    private function reserveUsername(HostingAccount $account): HostingAccount
+    {
+        if ($account->cpanel_username) {
+            return $account;
+        }
+
+        return DB::transaction(function () use ($account): HostingAccount {
+            $locked = HostingAccount::query()->lockForUpdate()->findOrFail($account->id);
+            if ($locked->cpanel_username) {
+                return $locked->fresh(['user', 'package', 'server', 'order', 'orderItem']);
+            }
+
+            do {
+                $username = 'dr'.Str::lower(Str::random(8));
+            } while (HostingAccount::query()->where('cpanel_username', $username)->exists());
+
+            $locked->update([
+                'cpanel_username' => $username,
+                'provisioning_mode' => 'automatic',
+                'status' => 'pending_provisioning',
+            ]);
+
+            return $locked->fresh(['user', 'package', 'server', 'order', 'orderItem']);
+        });
+    }
+
+    private function lookupByUsername(WhmApiClient $whm, string $username): ?array
+    {
+        try {
+            return $this->accountFromSummary($whm->accountSummary($username));
+        } catch (WhmApiException $exception) {
+            if ($exception->category === 'account_not_found') {
+                return null;
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function lookupByDomain(WhmApiClient $whm, string $domain): ?array
+    {
+        try {
+            return $this->accountFromSummary($whm->accountSummaryByDomain($domain));
+        } catch (WhmApiException $exception) {
+            if ($exception->category === 'account_not_found') {
+                return null;
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function accountFromSummary(array $summary): ?array
+    {
+        $accounts = data_get($summary, 'data.acct', data_get($summary, 'acct'));
+        if (! is_array($accounts) || ! array_is_list($accounts) || count($accounts) !== 1 || ! is_array($accounts[0])) {
+            throw new WhmApiException('invalid_response', 'WHM account summary did not identify one account.');
+        }
+
+        return $accounts[0];
+    }
+
+    private function assertMatchingAccount(array $providerAccount, HostingAccount $account): void
+    {
+        $providerUsername = strtolower((string) data_get($providerAccount, 'user', ''));
+        $providerDomain = strtolower((string) data_get($providerAccount, 'domain', ''));
+        if ($providerUsername !== strtolower((string) $account->cpanel_username)
+            || $providerDomain !== strtolower((string) $account->domain_name)) {
+            throw new RuntimeException('WHM found an account that does not match the reserved username and domain.');
+        }
+    }
+
+    private function recordConfirmedAbsence(HostingAccount $account): void
+    {
+        $metadata = $account->provider_metadata ?? [];
+        $metadata['reconciliation'] = [
+            'result' => 'account_absent_confirmed',
+            'checked_at' => now()->toIso8601String(),
+        ];
+        $metadata['last_error_code'] = 'account_not_found';
+        $metadata['last_error'] = 'WHM confirmed no account exists. A retry can safely attempt creation.';
+        $account->update([
+            'status' => 'provisioning_failed',
+            'provider_metadata' => $metadata,
+        ]);
+        UserService::query()
+            ->where('service_order_id', $account->service_order_id)
+            ->where('service_type', 'hosting')
+            ->when(
+                $account->service_order_item_id,
+                fn ($query) => $query->where('service_order_item_id', $account->service_order_item_id),
+                fn ($query) => $query->where('identifier', $account->domain_name)
+            )
+            ->update(['status' => 'provisioning_failed', 'updated_at' => now()]);
+        if ($account->service_order_item_id) {
+            ServiceOrderItem::find($account->service_order_item_id)?->setFulfillmentStatus('provisioning_failed');
+        }
+    }
+
     private function markProvisioned(HostingAccount $account, array $whmData, array $extra = []): void
     {
-        $account->forceFill([
-            'status' => 'active',
-            'provisioning_mode' => 'automatic',
-            'external_account_id' => (string) (data_get($whmData, 'user') ?: $account->cpanel_username),
-            'provider_metadata' => array_merge($account->provider_metadata ?? [], [
-                'provider' => 'verpex_whm',
-                'ip_address' => data_get($whmData, 'ip'),
-                'nameserver' => data_get($whmData, 'nameserver'),
-                'whm_result' => $whmData,
-            ], $extra),
-        ])->save();
+        $safeProviderData = array_filter([
+            'ip_address' => $this->safeString(data_get($whmData, 'ip')),
+            'nameserver' => $this->safeString(data_get($whmData, 'nameserver')),
+        ]);
 
+        DB::transaction(function () use ($account, $whmData, $extra, $safeProviderData): void {
+            $lockedAccount = HostingAccount::query()->lockForUpdate()->findOrFail($account->id);
+            $metadata = $lockedAccount->provider_metadata ?? [];
+            $metadata = array_merge($metadata, $safeProviderData, $extra, [
+                'provider' => 'verpex_whm',
+                'activated_at' => $metadata['activated_at'] ?? now()->toIso8601String(),
+            ]);
+            unset(
+                $metadata['last_error'],
+                $metadata['last_error_code'],
+                $metadata['failed_at'],
+                $metadata['whm_result'],
+                $metadata['password'],
+                $metadata['cpanel_password'],
+                $metadata['root_password'],
+                $metadata['api_token'],
+                $metadata['reconciliation']
+            );
+
+            $lockedAccount->forceFill([
+                'status' => 'active',
+                'provisioning_mode' => 'automatic',
+                'external_account_id' => (string) (data_get($whmData, 'user') ?: $lockedAccount->cpanel_username),
+                'activated_at' => $lockedAccount->activated_at ?: now(),
+                'provider_metadata' => $metadata,
+            ])->save();
+        });
+
+        $account->refresh();
+        $this->syncLocalActivation($account);
+        $this->notifyCustomer($account);
+    }
+
+    private function syncLocalActivation(HostingAccount $account): void
+    {
         $serviceQuery = UserService::query()
             ->where('user_id', $account->user_id)
             ->where('service_order_id', $account->service_order_id)
@@ -114,7 +315,7 @@ class ProvisionHostingAccount implements ShouldQueue
             $metadata['cpanel_username'] = $account->cpanel_username;
             $service->update([
                 'status' => 'active',
-                'started_at' => $service->started_at ?: now(),
+                'started_at' => $service->started_at ?: $account->activated_at ?: now(),
                 'metadata' => $metadata,
             ]);
         }
@@ -126,6 +327,31 @@ class ProvisionHostingAccount implements ShouldQueue
         }
     }
 
+    private function notifyCustomer(HostingAccount $account): void
+    {
+        if ($account->activation_notified_at || ! $account->user) {
+            return;
+        }
+
+        Mail::raw(
+            "Hello {$account->user->name},\n\nYour hosting account for {$account->domain_name} is now active.\n\ncPanel username: {$account->cpanel_username}\n\nFor security, your password is not sent by email. Use the provider's password reset process if you need to set or recover it.\n\nDrypp",
+            function ($message) use ($account): void {
+                $message->to($account->user->email)->subject("Hosting activated: {$account->domain_name}");
+            }
+        );
+
+        $account->update(['activation_notified_at' => now()]);
+    }
+
+    private function safeString(mixed $value): ?string
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        return Str::limit(trim($value), 255, '');
+    }
+
     public function failed(Throwable $exception): void
     {
         $account = HostingAccount::find($this->hostingAccountId);
@@ -133,13 +359,23 @@ class ProvisionHostingAccount implements ShouldQueue
             return;
         }
 
+        $category = $exception instanceof WhmApiException ? $exception->category : 'provisioning_error';
+        $metadata = $account->provider_metadata ?? [];
+        $metadata['last_error_code'] = $category;
+        $metadata['last_error'] = match ($category) {
+            'authentication_failed' => 'WHM authentication failed. Verify the server credentials.',
+            'permission_denied' => 'The WHM API token does not have permission for this operation.',
+            'network_error', 'service_outage', 'service_busy' => 'WHM could not be reached. Reconcile before retrying.',
+            'domain_exists' => 'The domain already exists on the WHM server. Reconcile the account before retrying.',
+            'package_unavailable' => 'The mapped WHM package is unavailable or not configured.',
+            default => 'Hosting provisioning failed. Check the WHM configuration and reconcile the account.',
+        };
+        $metadata['failed_at'] = now()->toIso8601String();
+        unset($metadata['dispatch_error']);
         $account->update([
             'status' => 'provisioning_failed',
             'provisioning_mode' => 'automatic',
-            'provider_metadata' => array_merge($account->provider_metadata ?? [], [
-                'last_error' => Str::limit($exception->getMessage(), 500),
-                'failed_at' => now()->toIso8601String(),
-            ]),
+            'provider_metadata' => $metadata,
         ]);
 
         $serviceQuery = UserService::query()

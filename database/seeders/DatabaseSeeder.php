@@ -28,7 +28,7 @@ class DatabaseSeeder extends Seeder
             ['name'=>'Professional Hosting','slug'=>'professional-hosting','description'=>'Expanded hosting capacity for larger sites and growing workloads.','price_usd'=>99.99,'disk_space_gb'=>10,'bandwidth_gb'=>100,'email_accounts'=>40,'addon_domains'=>5,'databases'=>10,'max_accounts_per_server'=>30],
         ];
         foreach ($plans as $plan) {
-            HostingPackage::updateOrCreate(['slug'=>$plan['slug']], array_merge($plan, [
+            $package = HostingPackage::updateOrCreate(['slug'=>$plan['slug']], array_merge($plan, [
                 'price_ngn'=>0, 'billing_cycle'=>'yearly', 'free_website_enabled'=>in_array($plan['slug'], ['business-hosting-usd','professional-hosting'], true), 'is_active'=>true,
                 'features'=>[
                     'cPanel control panel',
@@ -38,6 +38,9 @@ class DatabaseSeeder extends Seeder
                     'Customer dashboard and service status',
                 ],
             ]));
+            if (blank($package->whm_package_name)) {
+                $package->update(['is_active' => false]);
+            }
         }
 
         foreach ([['.com', 18000], ['.net', 22000], ['.org', 20000], ['.com.ng', 9000]] as [$extension, $cost]) {

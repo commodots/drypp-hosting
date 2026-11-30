@@ -27,7 +27,7 @@
                             <button class="admin-button" type="submit">Save mapping</button>
                         </form>
                     </td>
-                    <td><span class="admin-status" data-state="{{ $package->is_active ? 'active' : 'inactive' }}">{{ $package->is_active ? 'Published' : 'Hidden' }}</span></td>
+                    <td><span class="admin-status" data-state="{{ $package->is_active && filled($package->whm_package_name) ? 'active' : 'inactive' }}">{{ !$package->whm_package_name ? 'WHM mapping required' : ($package->is_active ? 'Published' : 'Hidden') }}</span></td>
                     <td><form method="POST" action="{{ route('admin.hosting.packages.toggle', $package) }}" onsubmit="return confirm('{{ $package->is_active ? 'Hide' : 'Publish' }} this hosting package?')">
                         @csrf @method('PATCH')
                         <button class="admin-button" type="submit">{{ $package->is_active ? 'Hide' : 'Publish' }}</button>
@@ -45,6 +45,7 @@
                     @csrf @method('PATCH')
                     <div class="admin-grid">
                         <div><label for="package-name-{{ $package->id }}">Name</label><input id="package-name-{{ $package->id }}" name="name" value="{{ $package->name }}" required maxlength="100" style="display:block;width:100%;margin-top:6px;padding:9px;border:1px solid #dce4f1;border-radius:8px"></div>
+                        <div><label for="package-whm-name-{{ $package->id }}">Exact WHM package name</label><input id="package-whm-name-{{ $package->id }}" name="whm_package_name" value="{{ $package->whm_package_name }}" pattern="[A-Za-z0-9_-]+" maxlength="100" required style="display:block;width:100%;margin-top:6px;padding:9px;border:1px solid #dce4f1;border-radius:8px"></div>
                         <div><label for="package-price-{{ $package->id }}">Price (USD)</label><input id="package-price-{{ $package->id }}" name="price_usd" type="number" min="0.01" step="0.01" value="{{ $package->price_usd }}" required style="display:block;width:100%;margin-top:6px;padding:9px;border:1px solid #dce4f1;border-radius:8px"></div>
                         <div><label for="package-cycle-{{ $package->id }}">Billing cycle</label><select id="package-cycle-{{ $package->id }}" name="billing_cycle" style="display:block;width:100%;margin-top:6px;padding:9px;border:1px solid #dce4f1;border-radius:8px">@foreach(['monthly', 'quarterly', 'yearly'] as $cycle)<option value="{{ $cycle }}" @selected($package->billing_cycle === $cycle)>{{ ucfirst($cycle) }}</option>@endforeach</select></div>
                         <div><label for="package-storage-{{ $package->id }}">Storage (GB)</label><input id="package-storage-{{ $package->id }}" name="disk_space_gb" type="number" min="1" value="{{ $package->disk_space_gb }}" required style="display:block;width:100%;margin-top:6px;padding:9px;border:1px solid #dce4f1;border-radius:8px"></div>

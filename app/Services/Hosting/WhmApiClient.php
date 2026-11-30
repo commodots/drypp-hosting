@@ -2,6 +2,7 @@
 
 namespace App\Services\Hosting;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -51,27 +52,74 @@ class WhmApiClient
     private function request(string $function, array $parameters = [], string $method = 'get'): array
     {
         $url = $this->baseUrl().'/json-api/'.$function;
-        $http = Http::acceptJson()
-            ->withHeaders(['Authorization' => 'whm '.$this->username().':'.$this->token()])
-            ->timeout(35);
+        try {
+            $http = Http::acceptJson()
+                ->withHeaders(['Authorization' => 'whm '.$this->username().':'.$this->token()])
+                ->timeout(35);
 
-        $response = $method === 'post'
-            ? $http->asForm()->post($url.'?api.version=1', $parameters)
-            : $http->get($url, array_merge(['api.version' => 1], $parameters));
+            $response = $method === 'post'
+                ? $http->asForm()->post($url.'?api.version=1', $parameters)
+                : $http->get($url, array_merge(['api.version' => 1], $parameters));
+        } catch (ConnectionException $exception) {
+            throw new WhmApiException('network_error', 'The WHM service could not be reached.', $exception);
+        }
 
+        if ($response->status() === 401) {
+            throw new WhmApiException('authentication_failed', 'WHM authentication failed.');
+        }
+        if ($response->status() === 403) {
+            throw new WhmApiException('permission_denied', 'WHM denied permission for the requested operation.');
+        }
+        if ($response->status() === 429) {
+            throw new WhmApiException('service_busy', 'WHM is temporarily rate limiting requests.');
+        }
+        if ($response->status() === 404 && $function === 'accountsummary') {
+            $reason = strtolower((string) data_get($response->json(), 'metadata.reason', data_get($response->json(), 'error', '')));
+            if ($this->explicitlyReportsMissingAccount($reason)) {
+                throw new WhmApiException('account_not_found', 'WHM explicitly confirmed that the account is absent.');
+            }
+        }
+        if ($function === 'createacct' && in_array($response->status(), [400, 409], true)) {
+            $reason = strtolower((string) data_get($response->json(), 'metadata.reason', data_get($response->json(), 'error', '')));
+            if ($this->reportsExistingDomain($reason)) {
+                throw new WhmApiException('domain_exists', 'WHM reports that the domain already has an account.');
+            }
+            if ($this->reportsMissingPackage($reason)) {
+                throw new WhmApiException('package_unavailable', 'WHM reports that the mapped package is unavailable.');
+            }
+        }
+        if ($response->serverError()) {
+            throw new WhmApiException('service_outage', 'The WHM service is temporarily unavailable.');
+        }
         if (! $response->successful()) {
-            throw new RuntimeException('Verpex WHM returned HTTP '.$response->status().' for '.$function.'.');
+            throw new WhmApiException('http_error', 'WHM returned an unsuccessful HTTP response.');
         }
 
         $payload = $response->json();
         if (! is_array($payload)) {
-            throw new RuntimeException('Verpex WHM returned an unreadable response for '.$function.'.');
+            throw new WhmApiException('invalid_response', 'WHM returned an unreadable response.');
         }
 
         $result = data_get($payload, 'metadata.result');
         if ((string) $result !== '1') {
-            $reason = data_get($payload, 'metadata.reason', data_get($payload, 'error', 'The WHM operation was not successful.'));
-            throw new RuntimeException('Verpex WHM '.$function.' failed: '.(string) $reason);
+            $reason = strtolower((string) data_get($payload, 'metadata.reason', data_get($payload, 'error', '')));
+            if (preg_match('/unauthori[sz]ed|authentication failed|invalid token/', $reason)) {
+                throw new WhmApiException('authentication_failed', 'WHM authentication failed.');
+            }
+            if (preg_match('/permission denied|not authorized|access denied/', $reason)) {
+                throw new WhmApiException('permission_denied', 'WHM denied permission for the requested operation.');
+            }
+            if ($function === 'accountsummary' && $this->explicitlyReportsMissingAccount($reason)) {
+                throw new WhmApiException('account_not_found', 'WHM explicitly confirmed that the account is absent.');
+            }
+            if ($function === 'createacct' && $this->reportsExistingDomain($reason)) {
+                throw new WhmApiException('domain_exists', 'WHM reports that the domain already has an account.');
+            }
+            if ($function === 'createacct' && $this->reportsMissingPackage($reason)) {
+                throw new WhmApiException('package_unavailable', 'WHM reports that the mapped package is unavailable.');
+            }
+
+            throw new WhmApiException('api_error', 'WHM did not complete the requested operation.');
         }
 
         return $payload;
@@ -80,6 +128,11 @@ class WhmApiClient
     public function accountSummary(string $username): array
     {
         return $this->request('accountsummary', ['user' => $username]);
+    }
+
+    public function accountSummaryByDomain(string $domain): array
+    {
+        return $this->request('accountsummary', ['domain' => $domain]);
     }
 
     public function createAccount(array $details): array
@@ -100,5 +153,20 @@ class WhmApiClient
     public function terminateAccount(string $username): array
     {
         return $this->request('removeacct', ['user' => $username, 'keepdns' => 1], 'post');
+    }
+
+    private function explicitlyReportsMissingAccount(string $reason): bool
+    {
+        return preg_match('/could not find (a )?(user|account)|no such (user|account)|((user|account).{0,30}not found)|(user|account).{0,30}does not exist/', $reason) === 1;
+    }
+
+    private function reportsExistingDomain(string $reason): bool
+    {
+        return preg_match('/domain.{0,50}(already|exists|configured|in use)|already.{0,50}domain/', $reason) === 1;
+    }
+
+    private function reportsMissingPackage(string $reason): bool
+    {
+        return preg_match('/(package|pkgname).{0,40}(not found|does not exist|invalid|unavailable)|(invalid|unavailable).{0,40}(package|pkgname)/', $reason) === 1;
     }
 }

@@ -18,12 +18,19 @@ class HostingAccount extends Model
         'external_account_id',
         'status',
         'provisioning_mode',
+        'activated_at',
+        'activation_notified_at',
         'expires_at',
         'provider_metadata'
     ];
     protected function casts(): array
     {
-        return ['expires_at' => 'datetime', 'provider_metadata' => 'array'];
+        return [
+            'activated_at' => 'datetime',
+            'activation_notified_at' => 'datetime',
+            'expires_at' => 'datetime',
+            'provider_metadata' => 'array',
+        ];
     }
     public function user(): BelongsTo
     {

@@ -138,7 +138,7 @@ class HostingAdminController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:1000'],
-            'whm_package_name' => ['nullable', 'string', 'max:100'],
+            'whm_package_name' => ['required', 'string', 'max:100', 'regex:/^[a-zA-Z0-9_-]+$/'],
             'price_usd' => ['required', 'numeric', 'min:0.01', 'max:99999999.99'],
             'billing_cycle' => ['required', 'in:monthly,quarterly,yearly'],
             'disk_space_gb' => ['required', 'integer', 'min:1'],
@@ -150,7 +150,7 @@ class HostingAdminController extends Controller
         ]);
 
         $data['slug'] = Str::slug($data['name']) . '-' . Str::lower(Str::random(4));
-        $data['whm_package_name'] = trim((string) ($data['whm_package_name'] ?? '')) ?: $data['slug'];
+        $data['whm_package_name'] = trim($data['whm_package_name']);
         $data['price_ngn'] = 0; // Retained for legacy NGN records; catalogue packages are USD.
         $data['features'] = ['Free SSL subject to provider support', 'cPanel access', 'Email account management', 'DNS management'];
         $data['free_website_enabled'] = $request->boolean('free_website_enabled');
@@ -162,6 +162,10 @@ class HostingAdminController extends Controller
 
     public function togglePackage(HostingPackage $hostingPackage)
     {
+        if (! $hostingPackage->is_active && blank($hostingPackage->whm_package_name)) {
+            return back()->withErrors(['whm_package_name' => 'Add the exact WHM package mapping before publishing this plan.']);
+        }
+
         $hostingPackage->update(['is_active' => !$hostingPackage->is_active]);
         return back()->with('status', 'Hosting package status updated.');
     }
@@ -171,6 +175,7 @@ class HostingAdminController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:1000'],
+            'whm_package_name' => ['required', 'string', 'max:100', 'regex:/^[a-zA-Z0-9_-]+$/'],
             'price_usd' => ['required', 'numeric', 'min:0.01', 'max:99999999.99'],
             'billing_cycle' => ['required', 'in:monthly,quarterly,yearly'],
             'disk_space_gb' => ['required', 'integer', 'min:1'],
@@ -180,6 +185,7 @@ class HostingAdminController extends Controller
             'databases' => ['required', 'integer', 'min:0'],
             'max_accounts_per_server' => ['required', 'integer', 'min:1'],
         ]);
+        $data['whm_package_name'] = trim($data['whm_package_name']);
         $data['free_website_enabled'] = $request->boolean('free_website_enabled');
         $data['is_active'] = $request->boolean('is_active');
         $hostingPackage->update($data);
@@ -190,7 +196,7 @@ class HostingAdminController extends Controller
     public function updateWhmMapping(Request $request, HostingPackage $hostingPackage)
     {
         $data = $request->validate([
-            'whm_package_name' => ['required', 'string', 'max:100'],
+            'whm_package_name' => ['required', 'string', 'max:100', 'regex:/^[a-zA-Z0-9_-]+$/'],
         ]);
 
         $hostingPackage->update(['whm_package_name' => trim($data['whm_package_name'])]);
@@ -220,7 +226,7 @@ class HostingAdminController extends Controller
 
         $account->load('order');
         abort_unless(
-            in_array($account->order?->status, ['paid', 'processing', 'partially_fulfilled'], true),
+            in_array($account->order?->status, ['paid', 'processing', 'partially_fulfilled', 'fulfilled'], true),
             409,
             'Only paid hosting orders can be provisioned.'
         );
@@ -230,7 +236,13 @@ class HostingAdminController extends Controller
             abort_unless($lockedAccount->status === 'provisioning_failed', 409, 'This provisioning request has already changed.');
 
             $metadata = $lockedAccount->provider_metadata ?? [];
-            unset($metadata['last_error'], $metadata['failed_at'], $metadata['dispatch_error']);
+            unset(
+                $metadata['last_error'],
+                $metadata['last_error_code'],
+                $metadata['failed_at'],
+                $metadata['dispatch_error'],
+                $metadata['reconciliation']
+            );
             $lockedAccount->update([
                 'status' => 'pending_provisioning',
                 'provider_metadata' => $metadata,
@@ -278,5 +290,27 @@ class HostingAdminController extends Controller
         }
 
         return back()->with('status', 'Hosting provisioning retry has been queued.');
+    }
+
+    public function reconcileProvisioning(HostingAccount $account)
+    {
+        abort_unless(in_array($account->status, ['pending_provisioning', 'provisioning_failed'], true), 409,
+            'Only pending or failed hosting accounts can be reconciled.');
+        $account->load('order');
+        abort_unless(
+            in_array($account->order?->status, ['paid', 'processing', 'partially_fulfilled', 'fulfilled'], true),
+            409,
+            'Only paid hosting orders can be reconciled.'
+        );
+
+        try {
+            ProvisionHostingAccount::dispatch($account->id, true);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return back()->withErrors(['provisioning' => 'The reconciliation could not be queued. Please try again or contact support.']);
+        }
+
+        return back()->with('status', 'WHM account reconciliation has been queued. No account will be created by this check.');
     }
 }

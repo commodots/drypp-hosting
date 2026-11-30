@@ -432,6 +432,9 @@
                 <form method="POST" action="{{ route('admin.hosting.packages.store') }}" class="adminform">@csrf<div
                         class="field"><label class="form-label">Package name</label><input class="form-control"
                             name="name" required placeholder="Business"></div>
+                    <div class="field"><label class="form-label">Exact WHM package name</label><input class="form-control"
+                            name="whm_package_name" required maxlength="100" pattern="[A-Za-z0-9_-]+"
+                            placeholder="Use the package name configured in Verpex WHM"></div>
                     <div class="field"><label class="form-label">Price (USD / year)</label><input class="form-control"
                             type="number" min="0.01" step="0.01" name="price_usd" required placeholder="50.00">
                     </div>

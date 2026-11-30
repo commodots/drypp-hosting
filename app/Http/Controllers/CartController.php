@@ -18,7 +18,9 @@ class CartController extends Controller
     public function index(Request $request, CartService $carts): View
     {
         $cart = $carts->current($request)->load('items.hostingPackage', 'items.parentItem');
-        $packages = HostingPackage::query()->where('is_active', true)->orderBy('price_usd')->get();
+        $packages = HostingPackage::query()->where('is_active', true)
+            ->whereNotNull('whm_package_name')->where('whm_package_name', '!=', '')
+            ->orderBy('price_usd')->get();
 
         return view('cart.index', [
             'cart' => $cart,
