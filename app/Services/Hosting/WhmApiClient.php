@@ -135,6 +135,48 @@ class WhmApiClient
         return $this->request('accountsummary', ['domain' => $domain]);
     }
 
+    public function createCpanelUserSession(string $username, ?string $app = null, ?string $preferredDomain = null): array
+    {
+        $username = $this->validateCpanelUsername($username);
+        $parameters = ['service' => 'cpaneld', 'user' => $username];
+        if ($app !== null && $app !== '') {
+            $parameters['app'] = $app;
+        }
+        if ($preferredDomain !== null) {
+            $parameters['preferred_domain'] = $preferredDomain;
+        }
+
+        return $this->request('create_user_session', $parameters);
+    }
+
+    public function cpanelUsage(string $username): array
+    {
+        $username = $this->validateCpanelUsername($username);
+        $payload = $this->request('uapi_cpanel', [
+            'cpanel.user' => $username,
+            'cpanel.module' => 'StatsBar',
+            'cpanel.function' => 'get_stats',
+            'display' => 'bandwidthusage|diskusage',
+        ]);
+        $uapi = data_get($payload, 'data.uapi');
+        if (! is_array($uapi)) {
+            throw new WhmApiException('invalid_response', 'WHM returned an unreadable cPanel usage response.');
+        }
+        if ((string) data_get($uapi, 'status') !== '1') {
+            $errors = data_get($uapi, 'errors', []);
+            $reason = is_array($errors) ? implode(' ', array_map('strval', $errors)) : (string) $errors;
+            $category = preg_match('/permission denied|not authorized|access denied/i', $reason)
+                ? 'permission_denied'
+                : 'api_error';
+
+            throw new WhmApiException($category, 'WHM could not retrieve cPanel usage statistics.');
+        }
+
+        $data = data_get($uapi, 'data', []);
+
+        return is_array($data) ? $data : [];
+    }
+
     public function createAccount(array $details): array
     {
         return $this->request('createacct', $details, 'post');
@@ -153,6 +195,16 @@ class WhmApiClient
     public function terminateAccount(string $username): array
     {
         return $this->request('removeacct', ['user' => $username, 'keepdns' => 1], 'post');
+    }
+
+    private function validateCpanelUsername(string $username): string
+    {
+        $username = strtolower(trim($username));
+        if (! preg_match('/^[a-z0-9]{1,16}$/', $username)) {
+            throw new WhmApiException('invalid_account', 'The cPanel account username is invalid.');
+        }
+
+        return $username;
     }
 
     private function explicitlyReportsMissingAccount(string $reason): bool

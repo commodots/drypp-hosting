@@ -103,7 +103,11 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:10,1')
         ->name('my-services.domains.nameservers.update');
     Route::get('/my-services/{service}/manage-hosting', [HostingManagementController::class, 'show'])
+        ->middleware('throttle:30,1')
         ->name('my-services.hosting.show');
+    Route::post('/my-services/{service}/manage-hosting/cpanel/{feature}', [HostingManagementController::class, 'sso'])
+        ->middleware('throttle:8,1')
+        ->name('my-services.hosting.sso');
     Route::get('/my-services/{service}/domain-registrant', [DomainRegistrantController::class, 'edit'])
         ->name('my-services.domain-registrant.edit');
     Route::post('/my-services/{service}/domain-registrant', [DomainRegistrantController::class, 'store'])

@@ -13,6 +13,7 @@ use App\Models\ServiceOrderItem;
 use App\Models\User;
 use App\Models\UserService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class MyServicesPortalTest extends TestCase
@@ -61,10 +62,19 @@ class MyServicesPortalTest extends TestCase
             ->assertDontSee('PRIVATE-ORDER');
     }
 
-    public function test_hosting_management_is_owner_scoped_and_links_to_validated_cpanel_host(): void
+    public function test_hosting_management_is_owner_scoped_and_exposes_sso_tools(): void
     {
         [$user, $service] = $this->createHostingService();
         $otherUser = User::factory()->create();
+        config()->set('services.verpex.whm_host', 'whm.primary.example.test');
+        config()->set('services.verpex.whm_username', 'test-reseller');
+        config()->set('services.verpex.whm_api_token', 'test-token');
+        Http::fake([
+            'https://whm.primary.example.test:2087/json-api/uapi_cpanel*' => Http::response([
+                'metadata' => ['result' => 1],
+                'data' => ['uapi' => ['status' => 1, 'data' => []]],
+            ]),
+        ]);
 
         $this->actingAs($otherUser)
             ->get(route('my-services.hosting.show', $service))
@@ -73,9 +83,10 @@ class MyServicesPortalTest extends TestCase
         $this->actingAs($user)
             ->get(route('my-services.hosting.show', $service))
             ->assertOk()
-            ->assertSee('https://whm.primary.example.test:2083', false)
-            ->assertSee('Open cPanel')
+            ->assertSee('Open in cPanel')
+            ->assertSee('File Manager')
             ->assertSee('drhosting01');
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), ':2083'));
     }
 
     private function createDomainService(
