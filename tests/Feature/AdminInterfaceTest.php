@@ -62,6 +62,17 @@ class AdminInterfaceTest extends TestCase
             ->assertDontSee('aria-label="Admin navigation"', false);
     }
 
+    public function test_admin_routes_deny_guests_and_customer_accounts(): void
+    {
+        $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
+
+        $customer = User::factory()->create(['role' => 'user']);
+        $this->actingAs($customer)
+            ->get(route('admin.dashboard'))
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('error', 'Unauthorized access.');
+    }
+
     public function test_admin_can_retry_failed_provisioning_for_a_paid_order(): void
     {
         Queue::fake();

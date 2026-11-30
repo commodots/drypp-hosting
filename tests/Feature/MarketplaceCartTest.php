@@ -167,6 +167,150 @@ class MarketplaceCartTest extends TestCase
         $this->assertDatabaseMissing('cart_items', ['id' => $hosting->id]);
     }
 
+    public function test_removing_standalone_hosting_keeps_the_domain_item(): void
+    {
+        $customer = User::factory()->create();
+        $cart = Cart::create([
+            'user_id' => $customer->id,
+            'token' => str_repeat('h', 64),
+            'currency' => 'USD',
+            'status' => 'active',
+        ]);
+        $domain = CartItem::create([
+            'cart_id' => $cart->id,
+            'item_type' => 'domain_registration',
+            'domain_name' => 'existing.example.test',
+            'quantity' => 1,
+            'billing_period' => 'yearly',
+            'unit_price' => 14,
+            'line_total' => 14,
+            'currency' => 'USD',
+            'price_metadata' => ['base_price_usd' => 14, 'base_currency' => 'USD'],
+        ]);
+        $package = HostingPackage::create([
+            'name' => 'Standard',
+            'slug' => 'standard-hosting-standalone-removal',
+            'whm_package_name' => 'standard_whm',
+            'price_ngn' => 45000,
+            'price_usd' => 30,
+            'billing_cycle' => 'yearly',
+            'disk_space_gb' => 3,
+            'bandwidth_gb' => 30,
+            'email_accounts' => 10,
+            'addon_domains' => 1,
+            'databases' => 2,
+            'max_accounts_per_server' => 10,
+            'is_active' => true,
+        ]);
+        $hosting = CartItem::create([
+            'cart_id' => $cart->id,
+            'item_type' => 'hosting',
+            'domain_name' => 'existing.example.test',
+            'hosting_package_id' => $package->id,
+            'parent_item_id' => null,
+            'quantity' => 1,
+            'billing_period' => 'yearly',
+            'unit_price' => 30,
+            'line_total' => 30,
+            'currency' => 'USD',
+            'price_metadata' => ['base_price_usd' => 30, 'base_currency' => 'USD'],
+        ]);
+
+        $this->actingAs($customer)->withSession(['drypp_cart_token' => $cart->token])
+            ->delete(route('cart.items.destroy', $hosting))
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('cart_items', ['id' => $domain->id]);
+        $this->assertDatabaseMissing('cart_items', ['id' => $hosting->id]);
+    }
+
+    public function test_domain_only_and_hosting_only_orders_use_server_prices_and_order_ownership(): void
+    {
+        Mail::fake();
+        config()->set('services.paystack.currencies', ['USD']);
+        config()->set('services.porkbun.sandbox', false);
+        Http::fake([
+            'https://api.porkbun.com/api/json/v3/domain/checkDomain/*' => Http::response([
+                'status' => 'SUCCESS',
+                'response' => ['avail' => 'yes', 'price' => 10],
+            ]),
+            'https://api.porkbun.com/api/json/v3/pricing/get' => Http::response([
+                'status' => 'SUCCESS',
+                'pricing' => ['com' => ['registration' => ['price' => 10]]],
+            ]),
+        ]);
+
+        $domainCustomer = User::factory()->create();
+        $this->actingAs($domainCustomer)
+            ->post(route('cart.domains.store'), ['domain' => 'solo-domain.com', 'price' => 0.01])
+            ->assertRedirect(route('cart.index'));
+        $this->actingAs($domainCustomer)->post(route('cart.checkout'))->assertRedirect();
+
+        $domainOrder = ServiceOrder::query()->where('user_id', $domainCustomer->id)->firstOrFail();
+        $this->assertSame(1, $domainOrder->items()->count());
+        $this->assertSame('domain_registration', $domainOrder->items()->firstOrFail()->item_type);
+        $this->assertSame('14.00', number_format((float) $domainOrder->amount, 2, '.', ''));
+        $this->actingAs(User::factory()->create())
+            ->get(route('checkout.show', $domainOrder))
+            ->assertForbidden();
+
+        $package = HostingPackage::create([
+            'name' => 'Business',
+            'slug' => 'business-hosting-standalone-checkout',
+            'whm_package_name' => 'business_whm',
+            'price_ngn' => 75000,
+            'price_usd' => 50,
+            'billing_cycle' => 'yearly',
+            'disk_space_gb' => 6,
+            'bandwidth_gb' => 60,
+            'email_accounts' => 20,
+            'addon_domains' => 2,
+            'databases' => 4,
+            'max_accounts_per_server' => 10,
+            'is_active' => true,
+        ]);
+        HostingServer::create(['name' => 'Shared hosting only', 'max_accounts' => 10]);
+        $hostingCustomer = User::factory()->create();
+        $this->actingAs($hostingCustomer)
+            ->post(route('cart.hosting.store'), [
+                'hosting_package_id' => $package->id,
+                'domain' => 'existing-domain.net',
+            ])
+            ->assertRedirect(route('cart.index'));
+        $this->actingAs($hostingCustomer)->post(route('cart.checkout'))->assertRedirect();
+
+        $hostingOrder = ServiceOrder::query()->where('user_id', $hostingCustomer->id)->firstOrFail();
+        $hostingItem = $hostingOrder->items()->firstOrFail();
+        $this->assertSame(1, $hostingOrder->items()->count());
+        $this->assertSame('hosting', $hostingItem->item_type);
+        $this->assertNull($hostingItem->parent_item_id);
+        $this->assertSame('existing-domain.net', $hostingItem->domain_name);
+        $this->assertSame('50.00', number_format((float) $hostingOrder->amount, 2, '.', ''));
+    }
+
+    public function test_invalid_and_taken_domains_are_rejected_without_cart_mutation(): void
+    {
+        config()->set('services.porkbun.sandbox', false);
+        Http::fake([
+            'https://api.porkbun.com/api/json/v3/domain/checkDomain/*' => Http::response([
+                'status' => 'SUCCESS',
+                'response' => ['avail' => 'no', 'price' => 10],
+            ]),
+        ]);
+        $customer = User::factory()->create();
+
+        $this->actingAs($customer)
+            ->post(route('cart.domains.store'), ['domain' => 'not..valid'])
+            ->assertSessionHasErrors('domain');
+        Http::assertNothingSent();
+
+        $this->actingAs($customer)
+            ->post(route('cart.domains.store'), ['domain' => 'taken.com'])
+            ->assertSessionHasErrors('cart');
+
+        $this->assertSame(0, Cart::query()->where('user_id', $customer->id)->firstOrFail()->items()->count());
+    }
+
     public function test_guest_cart_merges_when_the_visitor_registers(): void
     {
         config()->set('services.paystack.currencies', ['USD', 'NGN']);

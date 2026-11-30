@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class PaystackIntegrationTest extends TestCase
@@ -63,6 +64,8 @@ class PaystackIntegrationTest extends TestCase
 
         $this->get(route('checkout.callback', ['reference' => 'DRYPP-WEBHOOK-ONCE']))
             ->assertRedirect(route('my-services.index'));
+        $this->get(route('checkout.callback', ['reference' => 'DRYPP-WEBHOOK-ONCE']))
+            ->assertRedirect(route('my-services.index'));
 
         $this->assertSame('processing', $order->fresh()->status);
         $this->assertDatabaseCount('user_services', 1);
@@ -81,6 +84,104 @@ class PaystackIntegrationTest extends TestCase
         ]);
         $this->assertSame(1, TransactionalNotification::where('event_type', 'payment_confirmed')->count());
         Http::assertSentCount(1);
+    }
+
+    #[DataProvider('invalidPaystackTransactionFields')]
+    public function test_verification_rejects_mismatched_amount_currency_reference_and_email(string $field, mixed $value): void
+    {
+        config()->set('services.paystack.secret_key', 'test-secret');
+        config()->set('services.paystack.currencies', ['USD']);
+        Mail::fake();
+
+        $user = User::factory()->create(['email' => 'mismatch@example.test']);
+        $reference = 'DRYPP-MISMATCH-'.strtoupper(str_replace('.', '-', $field));
+        $order = $this->createOrder($user, 'DRY-'.$reference, $reference);
+        $this->createDomainItem($order);
+        $transaction = [
+            'status' => 'success',
+            'amount' => 1400,
+            'currency' => 'USD',
+            'reference' => $reference,
+            'customer' => ['email' => $user->email],
+        ];
+        data_set($transaction, $field, $value);
+        Http::fake([
+            'https://api.paystack.co/transaction/verify/'.$reference => Http::response([
+                'status' => true,
+                'data' => $transaction,
+            ]),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('checkout.callback', ['reference' => $reference]))
+            ->assertRedirect(route('checkout.show', $order))
+            ->assertSessionHasErrors('payment');
+
+        $this->assertSame('awaiting_payment', $order->fresh()->status);
+        $this->assertDatabaseHas('payment_transactions', [
+            'service_order_id' => $order->id,
+            'reference' => $reference,
+            'status' => 'verification_pending',
+        ]);
+        $this->assertDatabaseCount('user_services', 0);
+    }
+
+    public static function invalidPaystackTransactionFields(): array
+    {
+        return [
+            'amount mismatch' => ['amount', 1399],
+            'currency mismatch' => ['currency', 'NGN'],
+            'reference mismatch' => ['reference', 'DRYPP-WRONG-REFERENCE'],
+            'customer mismatch' => ['customer.email', 'someone-else@example.test'],
+        ];
+    }
+
+    public function test_provider_failed_transaction_does_not_create_services_or_mark_order_paid(): void
+    {
+        config()->set('services.paystack.secret_key', 'test-secret');
+        config()->set('services.paystack.currencies', ['USD']);
+        Mail::fake();
+        $user = User::factory()->create(['email' => 'failed-payment@example.test']);
+        $reference = 'DRYPP-FAILED-TRANSACTION';
+        $order = $this->createOrder($user, 'DRY-FAILED-TRANSACTION', $reference);
+        $this->createDomainItem($order);
+        Http::fake([
+            'https://api.paystack.co/transaction/verify/'.$reference => Http::response([
+                'status' => true,
+                'data' => [
+                    'status' => 'failed',
+                    'amount' => 1400,
+                    'currency' => 'USD',
+                    'reference' => $reference,
+                    'customer' => ['email' => $user->email],
+                ],
+            ]),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('checkout.callback', ['reference' => $reference]))
+            ->assertRedirect(route('checkout.show', $order))
+            ->assertSessionHasErrors('payment');
+
+        $this->assertSame('payment_failed', $order->fresh()->status);
+        $this->assertDatabaseHas('payment_transactions', [
+            'reference' => $reference,
+            'status' => 'failed',
+            'provider_status' => 'failed',
+        ]);
+        $this->assertDatabaseCount('user_services', 0);
+    }
+
+    public function test_unknown_reference_is_rejected_without_calling_paystack(): void
+    {
+        config()->set('services.paystack.secret_key', 'test-secret');
+        Http::fake();
+
+        $this->get(route('checkout.callback', ['reference' => 'DRYPP-NOT-AN-ORDER']))
+            ->assertNotFound();
+
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('payment_transactions', 0);
     }
 
     public function test_invalid_webhook_signature_is_rejected_without_verification(): void
