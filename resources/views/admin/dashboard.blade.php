@@ -40,6 +40,9 @@
             <a class="admin-button" href="{{ route('admin.provisioning.index') }}">Provisioning queue</a>
             <a class="admin-button" href="{{ route('admin.customers.index') }}">Customers</a>
             <a class="admin-button" href="{{ route('admin.payments.index') }}">Payments</a>
+            <a class="admin-button" href="{{ route('admin.orders.index') }}">Orders</a>
+            <a class="admin-button" href="{{ route('admin.support.index') }}">Support tickets</a>
+            <a class="admin-button" href="{{ route('admin.activities.index') }}">Admin activity</a>
         </nav>
 
         <div class="p-6 bg-white rounded-xl shadow-sm border border-gray-100">

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdminActivity;
 use App\Models\DomainPricing;
 use App\Models\HostingPackage;
 use App\Models\HostingServer;
@@ -11,6 +12,7 @@ use App\Models\HostingAccount;
 use App\Models\ServiceOrderItem;
 use App\Models\UserService;
 use App\Jobs\ProvisionHostingAccount;
+use App\Services\Hosting\WhmApiClient;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -220,7 +222,7 @@ class HostingAdminController extends Controller
         return back()->with('status', 'Domain pricing saved. Live Porkbun availability and pricing are checked during domain search and checkout.');
     }
 
-    public function retryProvisioning(HostingAccount $account)
+    public function retryProvisioning(Request $request, HostingAccount $account)
     {
         abort_unless($account->status === 'provisioning_failed', 409, 'Only failed provisioning requests can be retried.');
 
@@ -285,14 +287,33 @@ class HostingAdminController extends Controller
             if ($account->service_order_item_id) {
                 ServiceOrderItem::find($account->service_order_item_id)?->setFulfillmentStatus('provisioning_failed');
             }
+            AdminActivity::record(
+                $request->user(),
+                $request,
+                'hosting.provisioning.retry',
+                'hosting_account',
+                $account->id,
+                'failed',
+                ['exception' => class_basename($exception)]
+            );
 
             return back()->withErrors(['provisioning' => 'The retry could not be queued. Please try again or contact support.']);
         }
 
+        AdminActivity::record(
+            $request->user(),
+            $request,
+            'hosting.provisioning.retry',
+            'hosting_account',
+            $account->id,
+            'success',
+            ['status' => 'queued']
+        );
+
         return back()->with('status', 'Hosting provisioning retry has been queued.');
     }
 
-    public function reconcileProvisioning(HostingAccount $account)
+    public function reconcileProvisioning(Request $request, HostingAccount $account)
     {
         abort_unless(in_array($account->status, ['pending_provisioning', 'provisioning_failed'], true), 409,
             'Only pending or failed hosting accounts can be reconciled.');
@@ -307,10 +328,104 @@ class HostingAdminController extends Controller
             ProvisionHostingAccount::dispatch($account->id, true);
         } catch (Throwable $exception) {
             report($exception);
+            AdminActivity::record(
+                $request->user(),
+                $request,
+                'hosting.provisioning.reconcile',
+                'hosting_account',
+                $account->id,
+                'failed',
+                ['exception' => class_basename($exception)]
+            );
 
             return back()->withErrors(['provisioning' => 'The reconciliation could not be queued. Please try again or contact support.']);
         }
 
+        AdminActivity::record(
+            $request->user(),
+            $request,
+            'hosting.provisioning.reconcile',
+            'hosting_account',
+            $account->id,
+            'success',
+            ['status' => 'queued']
+        );
+
         return back()->with('status', 'WHM account reconciliation has been queued. No account will be created by this check.');
+    }
+
+    public function suspendAccount(Request $request, HostingAccount $account, WhmApiClient $whm)
+    {
+        return $this->setAccountSuspension($request, $account, $whm, true);
+    }
+
+    public function unsuspendAccount(Request $request, HostingAccount $account, WhmApiClient $whm)
+    {
+        return $this->setAccountSuspension($request, $account, $whm, false);
+    }
+
+    private function setAccountSuspension(Request $request, HostingAccount $account, WhmApiClient $whm, bool $suspend)
+    {
+        $targetStatus = $suspend ? 'suspended' : 'active';
+        $expectedStatus = $suspend ? 'active' : 'suspended';
+        $action = $suspend ? 'hosting.account.suspend' : 'hosting.account.unsuspend';
+        $account->load(['server', 'order']);
+        abort_unless($account->server?->provider === 'verpex', 409, 'This hosting account is not managed by the Verpex WHM integration.');
+        abort_unless($account->cpanel_username, 409, 'This hosting account has no cPanel username.');
+        abort_unless(
+            in_array($account->order?->status, ['paid', 'processing', 'partially_fulfilled', 'fulfilled'], true),
+            409,
+            'Only paid hosting accounts can be changed.'
+        );
+
+        try {
+            DB::transaction(function () use ($account, $expectedStatus, $targetStatus, $suspend, $whm): void {
+                $locked = HostingAccount::query()->lockForUpdate()->findOrFail($account->id);
+                abort_unless($locked->status === $expectedStatus, 409, 'The hosting account status changed. Refresh and try again.');
+
+                if ($suspend) {
+                    $whm->suspendAccount($locked->cpanel_username, 'Suspended by Drypp administration');
+                } else {
+                    $whm->unsuspendAccount($locked->cpanel_username);
+                }
+
+                $locked->update(['status' => $targetStatus]);
+                UserService::query()
+                    ->where('user_id', $locked->user_id)
+                    ->where('service_order_id', $locked->service_order_id)
+                    ->where('service_type', 'hosting')
+                    ->when(
+                        $locked->service_order_item_id,
+                        fn ($query) => $query->where('service_order_item_id', $locked->service_order_item_id),
+                        fn ($query) => $query->where('identifier', $locked->domain_name)
+                    )
+                    ->update(['status' => $targetStatus, 'updated_at' => now()]);
+            });
+        } catch (Throwable $exception) {
+            report($exception);
+            AdminActivity::record(
+                $request->user(),
+                $request,
+                $action,
+                'hosting_account',
+                $account->id,
+                'failed',
+                ['exception' => class_basename($exception)]
+            );
+
+            return back()->withErrors(['hosting_account' => 'WHM could not confirm the requested account change. Check provider state before retrying.']);
+        }
+
+        AdminActivity::record(
+            $request->user(),
+            $request,
+            $action,
+            'hosting_account',
+            $account->id,
+            'success',
+            ['status' => $targetStatus]
+        );
+
+        return back()->with('status', $suspend ? 'Hosting account suspended.' : 'Hosting account unsuspended.');
     }
 }

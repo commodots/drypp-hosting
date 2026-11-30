@@ -12,6 +12,21 @@
         <a href="{{ route('admin.payments.index') }}"
             class="{{ request()->routeIs('admin.payments.*') ? 'active' : '' }}"><span
                 class="admin-nav-icon">＄</span>Payments</a>
+        <a href="{{ route('admin.orders.index') }}"
+            class="{{ request()->routeIs('admin.orders.*') ? 'active' : '' }}"><span
+                class="admin-nav-icon">▤</span>Orders</a>
+        <a href="{{ route('admin.refunds.index') }}"
+            class="{{ request()->routeIs('admin.refunds.*') ? 'active' : '' }}"><span
+                class="admin-nav-icon">↩</span>Refund requests</a>
+        <a href="{{ route('admin.support.index') }}"
+            class="{{ request()->routeIs('admin.support.*') ? 'active' : '' }}"><span
+                class="admin-nav-icon">✉</span>Support tickets</a>
+        <a href="{{ route('admin.notifications.index') }}"
+            class="{{ request()->routeIs('admin.notifications.*') ? 'active' : '' }}"><span
+                class="admin-nav-icon">◉</span>Notifications</a>
+        <a href="{{ route('admin.activities.index') }}"
+            class="{{ request()->routeIs('admin.activities.*') ? 'active' : '' }}"><span
+                class="admin-nav-icon">≡</span>Admin activity</a>
     </nav>
     <div class="admin-nav-label" style="margin-top:18px">Services</div>
     <nav class="admin-nav">

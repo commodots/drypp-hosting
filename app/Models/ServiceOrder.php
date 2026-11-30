@@ -100,4 +100,14 @@ class ServiceOrder extends Model
     {
         return $this->hasMany(PaymentTransaction::class, 'service_order_id');
     }
+
+    public function refundRequests(): HasMany
+    {
+        return $this->hasMany(AdminRefundRequest::class, 'service_order_id');
+    }
+
+    public function supportTickets(): HasMany
+    {
+        return $this->hasMany(AdminSupportTicket::class, 'service_order_id');
+    }
 }

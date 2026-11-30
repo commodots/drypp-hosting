@@ -75,6 +75,35 @@
             @endif
         </section>
     </div>
-    <div class="admin-alert admin-alert-info" role="note">Support tickets and automated renewal billing are not connected
-        in this release. Use these lists to identify follow-up work; no charges or provider changes are made here.</div>
+    <section class="admin-panel">
+        <h2>Domain renewal records</h2>
+        @if($domainRenewals->isEmpty())
+            <div class="admin-empty">No domain renewal transactions have been recorded.</div>
+        @else
+            <div class="admin-table-wrap">
+                <table class="admin-table">
+                    <thead><tr><th>Domain / order</th><th>Customer</th><th>Status</th><th>Expiry before / after</th><th>Paid price</th></tr></thead>
+                    <tbody>@foreach($domainRenewals as $renewal)
+                        <tr>
+                            <td>
+                                {{ $renewal->orderItem?->domain_name ?: 'Domain renewal' }}<br>
+                                <span>{{ $renewal->orderItem?->order?->order_number ?: 'Order unavailable' }} · {{ $renewal->orderItem?->order?->payment_reference ?: 'No payment reference' }}</span>
+                            </td>
+                            <td>{{ $renewal->user?->name }}<br><span>{{ $renewal->user?->email }}</span></td>
+                            <td>{{ ucfirst(str_replace('_', ' ', $renewal->status)) }}</td>
+                            <td>{{ $renewal->old_expires_at?->format('M j, Y') ?: '—' }} → {{ $renewal->new_expires_at?->format('M j, Y') ?: 'Pending' }}</td>
+                            <td>{{ strtoupper($renewal->orderItem?->currency ?: 'USD') }} {{ number_format((float) ($renewal->orderItem?->line_total ?? 0), 2) }}</td>
+                        </tr>
+                    @endforeach</tbody>
+                </table>
+            </div>
+            <div style="margin-top:16px">{{ $domainRenewals->links() }}</div>
+        @endif
+    </section>
+    <div class="admin-alert admin-alert-info" role="note">
+        <a class="underline" href="{{ route('admin.support.index') }}">Manage support tickets</a>,
+        <a class="underline" href="{{ route('admin.refunds.index') }}">refund requests</a>, and
+        <a class="underline" href="{{ route('admin.notifications.index') }}">customer notifications</a>.
+        Hosting renewal payments remain support-only until provider billing behavior is confirmed.
+    </div>
 @endsection

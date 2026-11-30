@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-@php($isAdminPage = request()->is('admin', 'admin/*'))
+@php($isAdminPage = request()->routeIs('admin.*'))
 
 <head>
     <meta charset="utf-8">

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use InvalidArgumentException;
 use LogicException;
 
@@ -117,5 +118,15 @@ class ServiceOrderItem extends Model
     public function parentItem(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_item_id');
+    }
+
+    public function domainRegistration(): HasOne
+    {
+        return $this->hasOne(DomainRegistration::class, 'service_order_item_id');
+    }
+
+    public function domainRenewal(): HasOne
+    {
+        return $this->hasOne(DomainRenewal::class, 'service_order_item_id');
     }
 }

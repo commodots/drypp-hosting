@@ -6,6 +6,13 @@
 </div>
 <section class="admin-panel">
     <h2>Customer directory</h2>
+    <form method="GET" action="{{ route('admin.customers.index') }}" class="flex flex-wrap gap-2 mb-4">
+        <label class="sr-only" for="customer-search">Search customer email or name</label>
+        <input id="customer-search" type="search" name="q" value="{{ $search }}" placeholder="Search email or name"
+            class="rounded-lg border border-slate-300 px-3 py-2">
+        <button class="admin-button admin-button-primary" type="submit">Search</button>
+        @if($search !== '')<a class="admin-button" href="{{ route('admin.customers.index') }}">Clear</a>@endif
+    </form>
     @if($customers->isEmpty())
         <div class="admin-empty">No customer accounts found.</div>
     @else

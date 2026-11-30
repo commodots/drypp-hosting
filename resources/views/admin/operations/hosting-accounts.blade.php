@@ -10,6 +10,13 @@
     </div>
     <section class="admin-panel">
         <h2>All hosting accounts</h2>
+        <form method="GET" action="{{ route('admin.hosting.accounts') }}" class="flex flex-wrap gap-2 mb-4">
+            <label class="sr-only" for="hosting-search">Search account, customer, or order</label>
+            <input id="hosting-search" type="search" name="q" value="{{ $search }}" placeholder="Domain, username, email, WHM ID or order"
+                class="rounded-lg border border-slate-300 px-3 py-2">
+            <button class="admin-button admin-button-primary" type="submit">Search</button>
+            @if($search !== '')<a class="admin-button" href="{{ route('admin.hosting.accounts') }}">Clear</a>@endif
+        </form>
         @if ($accounts->isEmpty())
             <div class="admin-empty">No hosting accounts have been created yet.</div>
         @else
@@ -24,6 +31,7 @@
                             <th>Order</th>
                             <th>Status</th>
                             <th>Activated / expires</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -44,6 +52,21 @@
                                 </td>
                                 <td>{{ $account->activated_at?->format('M j, Y') ?: 'Not recorded' }}
                                     <br><span>Expires {{ $account->expires_at?->format('M j, Y') ?: 'not recorded' }}</span></td>
+                                <td>
+                                    @if($account->server?->provider === 'verpex' && $account->cpanel_username && $account->status === 'active')
+                                        <form method="POST" action="{{ route('admin.hosting.accounts.suspend', $account) }}"
+                                            onsubmit="return confirm('Suspend this WHM account?')">
+                                            @csrf<button class="admin-button" type="submit">Suspend</button>
+                                        </form>
+                                    @elseif($account->server?->provider === 'verpex' && $account->cpanel_username && $account->status === 'suspended')
+                                        <form method="POST" action="{{ route('admin.hosting.accounts.unsuspend', $account) }}"
+                                            onsubmit="return confirm('Unsuspend this WHM account?')">
+                                            @csrf<button class="admin-button admin-button-primary" type="submit">Unsuspend</button>
+                                        </form>
+                                    @else
+                                        —
+                                    @endif
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>

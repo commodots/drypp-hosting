@@ -26,6 +26,7 @@ use App\Http\Controllers\Admin\OperationsController;
 use App\Http\Controllers\Admin\PorkbunDiagnosticController;
 use App\Http\Controllers\Admin\SmtpController;
 use App\Http\Controllers\Admin\PaymentController;
+use App\Http\Controllers\Admin\SupportOperationsController;
 use App\Http\Controllers\WebhookController;
 
 Route::get('/', [PublicSiteController::class, 'home'])->name('home');
@@ -52,6 +53,33 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::resource('smtps', SmtpController::class);
     Route::get('/payments', [PaymentController::class, 'index'])->name('payments.index');
     Route::post('/payments/override/{user}', [PaymentController::class, 'override'])->name('payments.override');
+    Route::get('/orders', [OperationsController::class, 'orders'])->name('orders.index');
+    Route::get('/orders/{order}', [OperationsController::class, 'orderDetails'])->name('orders.show');
+    Route::post('/orders/{order}/refund-requests', [SupportOperationsController::class, 'storeRefundRequest'])
+        ->middleware('throttle:10,1')
+        ->name('orders.refunds.store');
+    Route::post('/orders/{order}/support-notes', [SupportOperationsController::class, 'storeOrderNote'])
+        ->middleware('throttle:20,1')
+        ->name('orders.notes.store');
+    Route::get('/refunds', [OperationsController::class, 'refunds'])->name('refunds.index');
+    Route::patch('/refunds/{refundRequest}', [SupportOperationsController::class, 'reviewRefundRequest'])
+        ->middleware('throttle:10,1')
+        ->name('refunds.review');
+    Route::get('/support', [OperationsController::class, 'supportTickets'])->name('support.index');
+    Route::post('/support/tickets', [SupportOperationsController::class, 'storeTicket'])
+        ->middleware('throttle:10,1')
+        ->name('support.tickets.store');
+    Route::post('/support/tickets/{ticket}/notes', [SupportOperationsController::class, 'storeTicketNote'])
+        ->middleware('throttle:20,1')
+        ->name('support.tickets.notes.store');
+    Route::patch('/support/tickets/{ticket}/status', [SupportOperationsController::class, 'updateTicketStatus'])
+        ->middleware('throttle:20,1')
+        ->name('support.tickets.status');
+    Route::get('/notifications', [OperationsController::class, 'notifications'])->name('notifications.index');
+    Route::post('/notifications', [SupportOperationsController::class, 'sendNotification'])
+        ->middleware('throttle:10,1')
+        ->name('notifications.store');
+    Route::get('/activities', [OperationsController::class, 'activities'])->name('activities.index');
     Route::get('/hosting', [HostingAdminController::class, 'index'])->name('hosting.index');
     Route::get('/hosting/packages', [HostingAdminController::class, 'packages'])->name('hosting.packages');
     Route::get('/hosting/servers', [HostingAdminController::class, 'servers'])->name('hosting.servers');
@@ -63,8 +91,17 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/provisioning/{account}/reconcile', [HostingAdminController::class, 'reconcileProvisioning'])
         ->middleware('throttle:10,1')
         ->name('provisioning.reconcile');
+    Route::post('/hosting/accounts/{account}/suspend', [HostingAdminController::class, 'suspendAccount'])
+        ->middleware('throttle:5,1')
+        ->name('hosting.accounts.suspend');
+    Route::post('/hosting/accounts/{account}/unsuspend', [HostingAdminController::class, 'unsuspendAccount'])
+        ->middleware('throttle:5,1')
+        ->name('hosting.accounts.unsuspend');
     Route::get('/domain-pricing', [HostingAdminController::class, 'domainPricing'])->name('domain-pricing.index');
     Route::get('/domains', [OperationsController::class, 'domains'])->name('domains.index');
+    Route::post('/domains/registrations/{registration}/reconcile', [OperationsController::class, 'reconcileDomainRegistration'])
+        ->middleware('throttle:5,1')
+        ->name('domains.reconcile');
     Route::get('/customers', [OperationsController::class, 'customers'])->name('customers.index');
     Route::get('/support-renewals', [OperationsController::class, 'supportAndRenewals'])->name('support-renewals.index');
     Route::post('/hosting/servers', [HostingAdminController::class, 'storeServer'])->name('hosting.servers.store');
