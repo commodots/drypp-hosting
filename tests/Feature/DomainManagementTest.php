@@ -7,6 +7,7 @@ use App\Models\DomainRegistration;
 use App\Models\DomainRenewal;
 use App\Models\ServiceOrder;
 use App\Models\ServiceOrderItem;
+use App\Models\TransactionalNotification;
 use App\Models\User;
 use App\Models\UserService;
 use App\Services\Domain\PorkbunRenewalService;
@@ -292,6 +293,12 @@ class DomainManagementTest extends TestCase
             ->firstOrFail();
         $this->assertSame($newExpiresAt->toDateString(), $managedService->expires_at->toDateString());
         $this->assertSame('fulfilled', $renewal->orderItem->fresh()->fulfillment_status);
+        $this->assertDatabaseHas('transactional_notifications', [
+            'event_key' => 'domain-renewal-confirmed:'.$renewal->id,
+            'event_type' => 'domain_renewal_confirmation',
+            'status' => 'sent',
+        ]);
+        $this->assertSame(1, TransactionalNotification::where('event_type', 'domain_renewal_confirmation')->count());
         $this->assertSame(1, $renewCount);
     }
 

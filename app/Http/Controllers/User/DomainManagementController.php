@@ -11,6 +11,7 @@ use App\Models\UserService;
 use App\Services\CartService;
 use App\Services\Domain\PorkbunClient;
 use App\Services\Domain\PorkbunRenewalService;
+use App\Services\TransactionalNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -163,7 +164,8 @@ class DomainManagementController extends Controller
         UserService $service,
         Request $request,
         PorkbunRenewalService $renewals,
-        CartService $carts
+        CartService $carts,
+        TransactionalNotificationService $notifications
     ) {
         $registration = $this->authorizeDomain($service, $request);
         $supportedCurrencies = $carts->supportedCurrencies();
@@ -279,6 +281,20 @@ class DomainManagementController extends Controller
         } catch (RuntimeException $exception) {
             return back()->withErrors(['renewal' => $exception->getMessage()]);
         }
+
+        $notifications->queue(
+            $request->user(),
+            'order-created:'.$order->id,
+            'order_created',
+            'Domain renewal order created — '.$order->order_number,
+            [
+                "Renewal order {$order->order_number} was created for {$order->domain_name}.",
+                'Total: '.$order->formattedAmount(),
+                'The registrar will renew the domain only after payment is verified.',
+            ],
+            'Review and pay',
+            route('checkout.show', $order),
+        );
 
         return redirect()->route('checkout.show', $order)
             ->with('status', 'Review and pay for this renewal through Paystack. Porkbun will renew the domain only after payment is verified.');

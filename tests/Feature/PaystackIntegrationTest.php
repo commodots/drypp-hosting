@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\PaymentWebhookEvent;
 use App\Models\ServiceOrder;
 use App\Models\ServiceOrderItem;
+use App\Models\TransactionalNotification;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -73,6 +74,12 @@ class PaystackIntegrationTest extends TestCase
             'status' => 'paid',
         ]);
         $this->assertSame(1, PaymentWebhookEvent::where('status', 'processed')->count());
+        $this->assertDatabaseHas('transactional_notifications', [
+            'event_key' => 'order-paid:'.$order->id,
+            'event_type' => 'payment_confirmed',
+            'status' => 'sent',
+        ]);
+        $this->assertSame(1, TransactionalNotification::where('event_type', 'payment_confirmed')->count());
         Http::assertSentCount(1);
     }
 

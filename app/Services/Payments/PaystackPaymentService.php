@@ -12,10 +12,10 @@ use App\Models\UserService;
 use App\Jobs\ProvisionHostingAccount;
 use App\Jobs\RenewPorkbunDomain;
 use App\Services\ServiceOrderExpiryService;
+use App\Services\TransactionalNotificationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use RuntimeException;
 use Illuminate\Support\Str;
 
@@ -545,15 +545,43 @@ class PaystackPaymentService
                             $metadata['fulfillment_dispatch_error'] = 'Provisioning job could not be queued.';
                             $attempt->update(['metadata' => $metadata]);
                         }
+                        if ($paidOrder->user) {
+                            app(TransactionalNotificationService::class)->queue(
+                                $paidOrder->user,
+                                'hosting-provisioning-failure:'.$failedAccount->id.':dispatch',
+                                'hosting_provisioning_failure',
+                                'Hosting setup needs attention: '.$failedAccount->domain_name,
+                                [
+                                    "We could not start hosting setup for {$failedAccount->domain_name} yet.",
+                                    'Your payment is confirmed. Our team will review the issue; you do not need to pay again.',
+                                    'Contact support if you need help.',
+                                ],
+                                'View My Services',
+                                route('my-services.index'),
+                            );
+                        }
                     }
                 }
             }
             try {
                 $items = $paidOrder->items;
-                $lines = $items->map(fn($item) => strtoupper(str_replace('_', ' ', $item->item_type)) . ': ' . ($item->domain_name ?: $item->hostingPackage?->name ?: 'Service') . ' — ' . strtoupper($item->currency) . ' ' . number_format((float) $item->line_total, 2))->implode("\n");
-                Mail::raw("Hello {$paidOrder->user->name},\n\nWe have confirmed payment for your Drypp order {$paidOrder->order_number}.\n\n{$lines}\n\nTotal paid: {$paidOrder->formattedAmount()}\n\nYour services are now listed in My Services and queued for fulfilment. We will notify you when activation is complete.\n\nThank you,\nDrypp", function ($message) use ($paidOrder) {
-                    $message->to($paidOrder->user->email)->subject('Payment confirmed — Drypp order ' . $paidOrder->order_number);
-                });
+                $lines = $items->map(fn ($item) => strtoupper(str_replace('_', ' ', $item->item_type))
+                    .': '.($item->domain_name ?: $item->hostingPackage?->name ?: 'Service')
+                    .' — '.strtoupper($item->currency).' '.number_format((float) $item->line_total, 2))->all();
+                app(TransactionalNotificationService::class)->queue(
+                    $paidOrder->user,
+                    'order-paid:'.$paidOrder->id,
+                    'payment_confirmed',
+                    'Payment confirmed — Drypp order '.$paidOrder->order_number,
+                    array_merge([
+                        "Payment for order {$paidOrder->order_number} is confirmed.",
+                        ...$lines,
+                        'Total paid: '.$paidOrder->formattedAmount(),
+                        'Your services are listed in My Services and are being fulfilled.',
+                    ]),
+                    'View My Services',
+                    route('my-services.index'),
+                );
             } catch (\Throwable $exception) {
                 report($exception);
             }

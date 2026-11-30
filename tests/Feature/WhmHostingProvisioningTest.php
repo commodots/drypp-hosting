@@ -8,6 +8,7 @@ use App\Models\HostingPackage;
 use App\Models\HostingServer;
 use App\Models\ServiceOrder;
 use App\Models\ServiceOrderItem;
+use App\Models\TransactionalNotification;
 use App\Models\User;
 use App\Models\UserService;
 use App\Services\Hosting\WhmApiClient;
@@ -120,7 +121,12 @@ class WhmHostingProvisioningTest extends TestCase
             $account->activated_at->copy()->addYearNoOverflow()->toDateString(),
             $account->expires_at->toDateString()
         );
-        $this->assertNotNull($account->activation_notified_at);
+        $notification = TransactionalNotification::query()
+            ->where('event_key', 'hosting-provisioned:'.$account->id)
+            ->firstOrFail();
+        $this->assertSame('sent', $notification->status);
+        $this->assertContains('cPanel username: drstable1234', $notification->payload['lines']);
+        $this->assertStringNotContainsString('provider-returned-secret', json_encode($notification->payload));
         $this->assertSame('192.0.2.10', data_get($account->provider_metadata, 'ip_address'));
         $this->assertArrayNotHasKey('whm_result', $account->provider_metadata);
         $this->assertArrayNotHasKey('password', $account->provider_metadata);

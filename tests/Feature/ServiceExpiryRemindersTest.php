@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Jobs\SendServiceExpiryReminder;
+use App\Mail\TransactionalEmail;
 use App\Models\ServiceExpiryReminder;
+use App\Models\TransactionalNotification;
 use App\Models\User;
 use App\Models\UserService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -52,17 +54,19 @@ class ServiceExpiryRemindersTest extends TestCase
             'days_before_expiry' => 14,
             'status' => 'pending',
         ]);
-        Mail::shouldReceive('raw')
-            ->once()
-            ->withArgs(fn (string $body): bool => str_contains($body, 'expires in 14 days'))
-            ->andReturnNull();
+        Mail::fake();
 
         $job = new SendServiceExpiryReminder($reminder->id);
         $job->handle();
         $job->handle();
-
+        $email = TransactionalNotification::query()
+            ->where('event_key', 'service-expiry-reminder:'.$reminder->id)
+            ->firstOrFail();
         $this->assertSame('sent', $reminder->fresh()->status);
         $this->assertNotNull($reminder->fresh()->sent_at);
+        Mail::assertSent(TransactionalEmail::class, fn (TransactionalEmail $mail): bool =>
+            str_contains($mail->render(), 'expires in 14 days')
+        );
     }
 
     public function test_stale_expiry_is_cancelled_without_sending(): void
@@ -74,7 +78,7 @@ class ServiceExpiryRemindersTest extends TestCase
             'days_before_expiry' => 30,
             'status' => 'pending',
         ]);
-        Mail::shouldReceive('raw')->never();
+        Mail::fake();
 
         (new SendServiceExpiryReminder($reminder->id))->handle();
 

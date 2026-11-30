@@ -8,6 +8,7 @@ use App\Models\HostingPackage;
 use App\Models\HostingServer;
 use App\Models\ServiceOrder;
 use App\Models\ServiceOrderItem;
+use App\Models\TransactionalNotification;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -21,6 +22,7 @@ class MarketplaceCartTest extends TestCase
 
     public function test_guest_cart_merges_on_login_and_creates_one_multi_item_order_at_server_prices(): void
     {
+        Mail::fake();
         config()->set('services.paystack.currencies', ['USD', 'NGN']);
         config()->set('services.porkbun.sandbox', false);
         Http::fake([
@@ -92,6 +94,11 @@ class MarketplaceCartTest extends TestCase
         $this->assertSame('58.00', number_format((float) $order->amount, 2, '.', ''));
         $this->assertSame(3, $order->items()->count());
         $this->assertSame(2, $order->items()->where('item_type', 'domain_registration')->count());
+        $this->assertDatabaseHas('transactional_notifications', [
+            'event_key' => 'order-created:'.$order->id,
+            'event_type' => 'order_created',
+            'status' => 'sent',
+        ]);
 
         $hostingItem = $order->items()->where('item_type', 'hosting')->firstOrFail();
         $domainOrderItem = $order->items()->where('item_type', 'domain_registration')->firstOrFail();

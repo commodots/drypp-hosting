@@ -37,6 +37,15 @@ return [
 
     'mailers' => [
 
+        'transactional' => [
+            'transport' => 'smtp',
+            'host' => env('TRANSACTIONAL_MAIL_HOST', 'smtp.sendgrid.net'),
+            'port' => env('TRANSACTIONAL_MAIL_PORT', 587),
+            'username' => env('TRANSACTIONAL_MAIL_USERNAME', 'apikey'),
+            'password' => env('TRANSACTIONAL_MAIL_PASSWORD', env('SENDGRID_API_KEY')),
+            'timeout' => 10,
+        ],
+
         'smtp' => [
             'transport' => 'smtp',
             'scheme' => env('MAIL_SCHEME'),

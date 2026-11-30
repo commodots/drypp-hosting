@@ -17,9 +17,10 @@ use RuntimeException;
 
 class CartCheckoutService
 {
-    public function __construct(private readonly CartService $carts)
-    {
-    }
+    public function __construct(
+        private readonly CartService $carts,
+        private readonly TransactionalNotificationService $notifications
+    ) {}
 
     /**
      * @return array{order: ServiceOrder|null, prices_changed: bool}
@@ -151,6 +152,20 @@ class CartCheckoutService
 
             throw $exception;
         }
+
+        $items = $order->loadMissing(['user', 'items.hostingPackage'])->items;
+        $lines = $items->map(fn (ServiceOrderItem $item) => strtoupper(str_replace('_', ' ', $item->item_type))
+            .': '.($item->domain_name ?: $item->hostingPackage?->name ?: 'Service')
+            .' — '.strtoupper($item->currency).' '.number_format((float) $item->line_total, 2))->all();
+        $this->notifications->queue(
+            $order->user,
+            'order-created:'.$order->id,
+            'order_created',
+            'Order created — '.$order->order_number,
+            ["Order {$order->order_number} is ready for payment.", ...$lines, 'Total: '.$order->formattedAmount()],
+            'Review and pay',
+            route('checkout.show', $order),
+        );
 
         return ['order' => $order, 'prices_changed' => false];
     }

@@ -13,6 +13,7 @@ use App\Models\HostingServer;
 use App\Models\PaymentTransaction;
 use App\Models\ServiceOrder;
 use App\Models\ServiceOrderItem;
+use App\Models\TransactionalNotification;
 use App\Models\User;
 use App\Models\UserService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -121,6 +122,8 @@ class AdminOperationsTest extends TestCase
         $this->assertSame('in_progress', $ticket->fresh()->status);
         $this->assertSame('Checked the nameserver change.', AdminSupportNote::firstOrFail()->body);
         $this->assertSame(3, AdminActivity::count());
+        $this->assertSame(2, TransactionalNotification::where('event_type', 'support_ticket_update')->count());
+        $this->assertSame(2, TransactionalNotification::where('status', 'sent')->count());
         $this->actingAs($admin)->get(route('admin.support.index'))
             ->assertOk()
             ->assertSee('Domain setup question')

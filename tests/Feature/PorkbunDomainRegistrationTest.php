@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\DomainRegistration;
 use App\Models\ServiceOrder;
 use App\Models\ServiceOrderItem;
+use App\Models\TransactionalNotification;
 use App\Models\User;
 use App\Models\UserService;
 use App\Services\Domain\DomainRegistrationService;
@@ -88,6 +89,11 @@ class PorkbunDomainRegistrationTest extends TestCase
         $this->assertSame('2027-11-27', $registration->fresh()->expires_at->toDateString());
         $this->assertSame('active', UserService::where('service_order_item_id', $registration->service_order_item_id)->value('status'));
         $this->assertSame('fulfilled', ServiceOrderItem::findOrFail($registration->service_order_item_id)->fulfillment_status);
+        $this->assertDatabaseHas('transactional_notifications', [
+            'event_key' => 'domain-registration-success:'.$registration->id,
+            'event_type' => 'domain_registration_success',
+            'status' => 'sent',
+        ]);
         Http::assertSent(fn ($request) => str_contains($request->url(), '/domain/create/')
             && $request['cost'] === 1000
             && $request['agreeToTerms'] === 'yes');
@@ -123,6 +129,10 @@ class PorkbunDomainRegistrationTest extends TestCase
 
         $this->assertSame('registration_failed', $registration->fresh()->status);
         $this->assertSame('price_changed', $registration->fresh()->last_error_code);
+        $this->assertDatabaseHas('transactional_notifications', [
+            'event_type' => 'domain_registration_failure',
+            'status' => 'sent',
+        ]);
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '/domain/create/'));
     }
 

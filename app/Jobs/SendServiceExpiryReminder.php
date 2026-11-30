@@ -3,7 +3,9 @@
 namespace App\Jobs;
 
 use App\Models\ServiceExpiryReminder;
+use App\Models\User;
 use App\Models\UserService;
+use App\Services\TransactionalNotificationService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -13,7 +15,7 @@ use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
+use RuntimeException;
 use Throwable;
 
 class SendServiceExpiryReminder implements ShouldBeUnique, ShouldQueue
@@ -67,8 +69,7 @@ class SendServiceExpiryReminder implements ShouldBeUnique, ShouldQueue
             ]);
 
             return [
-                'email' => $service->user->email,
-                'name' => $service->user->name,
+                'user_id' => $service->user->id,
                 'service_type' => $service->service_type,
                 'service_name' => $service->name,
                 'identifier' => $service->identifier,
@@ -87,17 +88,30 @@ class SendServiceExpiryReminder implements ShouldBeUnique, ShouldQueue
         $timing = $notification['days_before_expiry'] === 0
             ? 'expires today'
             : 'expires in '.$notification['days_before_expiry'].' days';
-        $body = "Hello {$notification['name']},\n\nYour {$serviceType} service ({$serviceName}) {$timing}, on {$expiryDate}.\n\nTo renew or manage your service, visit ".route('my-services.index').". If you have already renewed, no action is needed.\n\nDrypp";
+        $email = app(TransactionalNotificationService::class)->queue(
+            User::findOrFail($notification['user_id']),
+            'service-expiry-reminder:'.$this->reminderId,
+            'service_expiry_reminder',
+            "Service expiry reminder: {$serviceName}",
+            [
+                "Your {$serviceType} service ({$serviceName}) {$timing}, on {$expiryDate}.",
+                'If you have already renewed, no action is needed.',
+            ],
+            'Renew or manage your service',
+            route('my-services.index'),
+            ['service_expiry_reminder_id' => $this->reminderId],
+        );
 
-        Mail::raw($body, function ($message) use ($notification, $serviceName): void {
-            $message->to($notification['email'])
-                ->subject("Service expiry reminder: {$serviceName}");
-        });
+        if (! $email) {
+            throw new RuntimeException('The expiry reminder could not be recorded in the transactional email outbox.');
+        }
 
-        ServiceExpiryReminder::query()
-            ->whereKey($this->reminderId)
-            ->where('status', 'sending')
-            ->update(['status' => 'sent', 'sent_at' => now()]);
+        if ($email->status === 'sent') {
+            ServiceExpiryReminder::query()
+                ->whereKey($this->reminderId)
+                ->where('status', 'sending')
+                ->update(['status' => 'sent', 'sent_at' => now()]);
+        }
     }
 
     public function failed(Throwable $exception): void

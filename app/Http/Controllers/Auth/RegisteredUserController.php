@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use App\Services\CartService;
+use App\Services\TransactionalNotificationService;
 use Illuminate\Validation\Rules;
 use Illuminate\View\View;
 
@@ -21,7 +22,11 @@ class RegisteredUserController extends Controller
         return view('auth.register');
     }
 
-    public function store(Request $request, CartService $carts): RedirectResponse
+    public function store(
+        Request $request,
+        CartService $carts,
+        TransactionalNotificationService $notifications
+    ): RedirectResponse
     {
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -40,6 +45,15 @@ class RegisteredUserController extends Controller
 
         $user = User::create(['name' => $request->name, 'email' => $request->email, 'password' => Hash::make($request->password)]);
         event(new Registered($user));
+        $notifications->queue(
+            $user,
+            'customer-registration:'.$user->id,
+            'customer_registration',
+            'Welcome to Drypp',
+            ['Your Drypp account has been created.', 'Verify your email address to secure your account and access all services.'],
+            'Open My Services',
+            route('my-services.index'),
+        );
         Auth::login($user);
         $request->session()->regenerate();
         $cart = $carts->mergeGuestCart($request, $user);

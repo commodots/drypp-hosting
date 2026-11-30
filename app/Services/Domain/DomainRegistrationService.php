@@ -7,8 +7,8 @@ use App\Models\ServiceOrderItem;
 use App\Models\UserService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use RuntimeException;
+use Throwable;
 
 class DomainRegistrationService
 {
@@ -77,7 +77,6 @@ class DomainRegistrationService
             }
 
             $this->completeRegistration($registration, $item, $registrarState['json']);
-
             return;
         }
 
@@ -219,6 +218,23 @@ class DomainRegistrationService
         $this->completeRegistration($registration, $item, $domainState['json']);
     }
 
+    public function registrationJobFailed(int $registrationId, Throwable $exception): void
+    {
+        $registration = DomainRegistration::query()
+            ->with(['orderItem.order.user'])
+            ->findOrFail($registrationId);
+        if ($registration->status === 'registered') {
+            return;
+        }
+
+        report($exception);
+        $this->markUnknown(
+            $registration,
+            'registration_job_failed',
+            'The registrar response could not be confirmed. Reconcile before another registration attempt.'
+        );
+    }
+
     public function reconcile(int $registrationId): void
     {
         $this->register($registrationId, true);
@@ -300,13 +316,19 @@ class DomainRegistrationService
         if (! $registration->fresh()->notification_sent_at) {
             try {
                 $user = $item->order->user;
-                Mail::raw(
-                    "Hello {$user->name},\n\nYour domain {$item->domain_name} has been registered successfully. It expires on {$registration->expires_at->format('d M Y')}.\n\nYou can manage it from My Services.\n\nDrypp",
-                    function ($message) use ($user, $item): void {
-                        $message->to($user->email)->subject("Domain registered: {$item->domain_name}");
-                    }
+                app(\App\Services\TransactionalNotificationService::class)->queue(
+                    $user,
+                    'domain-registration-success:'.$registration->id,
+                    'domain_registration_success',
+                    'Domain registered: '.$item->domain_name,
+                    [
+                        "Your domain {$item->domain_name} has been registered successfully.",
+                        'Expiry date: '.$registration->expires_at->format('d M Y'),
+                    ],
+                    'Manage your services',
+                    route('my-services.index'),
+                    ['domain_registration_id' => $registration->id],
                 );
-                $registration->update(['notification_sent_at' => now()]);
             } catch (\Throwable $exception) {
                 report($exception);
             }
@@ -323,6 +345,7 @@ class DomainRegistrationService
         $registration->orderItem?->setFulfillmentStatus('registration_failed');
         UserService::query()->where('service_order_item_id', $registration->service_order_item_id)
             ->update(['status' => 'registration_failed']);
+        $this->queueRegistrationStatusNotification($registration, 'registration_failed');
     }
 
     private function markUnknown(DomainRegistration $registration, string $code, string $message): void
@@ -335,6 +358,46 @@ class DomainRegistrationService
         $registration->orderItem?->setFulfillmentStatus('registration_unknown');
         UserService::query()->where('service_order_item_id', $registration->service_order_item_id)
             ->update(['status' => 'registration_unknown']);
+        $this->queueRegistrationStatusNotification($registration, 'unknown');
+    }
+
+    private function queueRegistrationStatusNotification(DomainRegistration $registration, string $status): void
+    {
+        $item = $registration->orderItem;
+        $order = $item?->order;
+        $user = $order?->user;
+        if (! $user || ! $order->paid_at) {
+            return;
+        }
+
+        $errorCode = $registration->last_error_code ?: 'status_update';
+        $isUnknown = $status === 'unknown';
+        $lines = $isUnknown
+            ? [
+                "We could not yet confirm the registrar status for {$item->domain_name}. Our team will reconcile it.",
+                'Your payment is recorded. Do not place another order or payment while this is being checked.',
+            ]
+            : [
+                "We could not complete registration for {$item->domain_name}. Our team will review the issue.",
+                'Your payment is recorded. Do not place another order or payment; contact support if you need help.',
+            ];
+        if (config('services.support_email')) {
+            $lines[] = 'Support: '.config('services.support_email');
+        }
+
+        try {
+            app(\App\Services\TransactionalNotificationService::class)->queue(
+                $user,
+                "domain-registration-{$status}:{$registration->id}:{$errorCode}",
+                $isUnknown ? 'domain_registration_unknown' : 'domain_registration_failure',
+                $isUnknown ? 'Domain registration update: '.$item->domain_name : 'Domain registration needs attention: '.$item->domain_name,
+                $lines,
+                'View My Services',
+                route('my-services.index'),
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     private function isConfirmedNotFound(array $result): bool

@@ -16,7 +16,6 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
@@ -378,14 +377,20 @@ class ProvisionHostingAccount implements ShouldQueue
             return;
         }
 
-        Mail::raw(
-            "Hello {$account->user->name},\n\nYour hosting account for {$account->domain_name} is now active.\n\ncPanel username: {$account->cpanel_username}\n\nFor security, your password is not sent by email. Use the provider's password reset process if you need to set or recover it.\n\nDrypp",
-            function ($message) use ($account): void {
-                $message->to($account->user->email)->subject("Hosting activated: {$account->domain_name}");
-            }
+        app(\App\Services\TransactionalNotificationService::class)->queue(
+            $account->user,
+            'hosting-provisioned:'.$account->id,
+            'hosting_provisioned',
+            'Hosting activated: '.$account->domain_name,
+            [
+                "Your hosting account for {$account->domain_name} is active.",
+                'cPanel username: '.$account->cpanel_username,
+                'For security, the generated cPanel password is never sent by email. Sign in to Drypp and open My Services to launch secure cPanel access.',
+            ],
+            'Open My Services',
+            route('my-services.index'),
+            ['hosting_account_id' => $account->id],
         );
-
-        $account->update(['activation_notified_at' => now()]);
     }
 
     private function safeString(mixed $value): ?string
@@ -420,6 +425,7 @@ class ProvisionHostingAccount implements ShouldQueue
         if (! $account || $account->status === 'active') {
             return;
         }
+        $account->loadMissing(['user', 'order']);
 
         $category = $exception instanceof WhmApiException ? $exception->category : 'provisioning_error';
         $metadata = $account->provider_metadata ?? [];
@@ -455,6 +461,22 @@ class ProvisionHostingAccount implements ShouldQueue
             ServiceOrderItem::find($account->service_order_item_id)?->setFulfillmentStatus('provisioning_failed');
         } elseif ($account->order && ! $account->order->items()->exists()) {
             $account->order->update(['status' => 'processing']);
+        }
+
+        if ($account->user && $account->order?->paid_at) {
+            app(\App\Services\TransactionalNotificationService::class)->queue(
+                $account->user,
+                'hosting-provisioning-failure:'.$account->id.':'.$metadata['failed_at'],
+                'hosting_provisioning_failure',
+                'Hosting setup needs attention: '.$account->domain_name,
+                [
+                    "We could not complete hosting setup for {$account->domain_name} yet.",
+                    'Your payment is confirmed. Our team will review the issue; you do not need to pay again.',
+                    'Contact support if you need help.',
+                ],
+                'View My Services',
+                route('my-services.index'),
+            );
         }
     }
 }

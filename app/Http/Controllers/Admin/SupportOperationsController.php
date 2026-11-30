@@ -10,6 +10,7 @@ use App\Models\AdminSupportNote;
 use App\Models\AdminSupportTicket;
 use App\Models\ServiceOrder;
 use App\Models\User;
+use App\Services\TransactionalNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -119,7 +120,7 @@ class SupportOperationsController extends Controller
         return back()->with('status', 'Internal support note added.');
     }
 
-    public function storeTicket(Request $request)
+    public function storeTicket(Request $request, TransactionalNotificationService $notifications)
     {
         $validated = $request->validate([
             'customer_email' => ['required', 'email', 'max:255', 'exists:users,email'],
@@ -161,6 +162,19 @@ class SupportOperationsController extends Controller
             'success',
             ['customer_id' => $customer->id, 'service_order_id' => $order?->id]
         );
+        $notifications->queue(
+            $customer,
+            'support-ticket-created:'.$ticket->id,
+            'support_ticket_update',
+            'Support ticket received: '.$ticket->subject,
+            [
+                'We received your support request.',
+                'Ticket reference: '.$ticket->id,
+                'Status: Open',
+            ],
+            'View My Services',
+            route('my-services.index'),
+        );
 
         return back()->with('status', 'Support ticket recorded.');
     }
@@ -190,15 +204,22 @@ class SupportOperationsController extends Controller
         return back()->with('status', 'Internal support note added.');
     }
 
-    public function updateTicketStatus(Request $request, AdminSupportTicket $ticket)
+    public function updateTicketStatus(
+        Request $request,
+        AdminSupportTicket $ticket,
+        TransactionalNotificationService $notifications
+    )
     {
         $validated = $request->validate([
             'status' => ['required', 'in:open,in_progress,resolved'],
         ]);
-        $ticket->update([
-            'status' => $validated['status'],
-            'resolved_at' => $validated['status'] === 'resolved' ? now() : null,
-        ]);
+        $statusChanged = $ticket->status !== $validated['status'];
+        if ($statusChanged) {
+            $ticket->update([
+                'status' => $validated['status'],
+                'resolved_at' => $validated['status'] === 'resolved' ? now() : null,
+            ]);
+        }
         AdminActivity::record(
             $request->user(),
             $request,
@@ -208,6 +229,22 @@ class SupportOperationsController extends Controller
             'success',
             ['status' => $validated['status']]
         );
+        if ($statusChanged) {
+            $ticket->loadMissing('user');
+            $notifications->queue(
+                $ticket->user,
+                'support-ticket-status:'.$ticket->id.':'.$ticket->status.':'.$ticket->updated_at->timestamp,
+                'support_ticket_update',
+                'Support ticket update: '.$ticket->subject,
+                [
+                    'Your support ticket status has changed.',
+                    'Ticket reference: '.$ticket->id,
+                    'Status: '.str_replace('_', ' ', ucfirst($ticket->status)),
+                ],
+                'View My Services',
+                route('my-services.index'),
+            );
+        }
 
         return back()->with('status', 'Support ticket status updated.');
     }

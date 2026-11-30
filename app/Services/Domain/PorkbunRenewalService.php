@@ -10,7 +10,6 @@ use App\Models\UserService;
 use App\Services\CartService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use RuntimeException;
 
 class PorkbunRenewalService
@@ -296,13 +295,19 @@ class PorkbunRenewalService
         try {
             $user = $renewal->user;
             $domain = $renewal->orderItem?->domain_name;
-            Mail::raw(
-                "Hello {$user->name},\n\nYour domain {$domain} has been renewed. Its new expiry date is {$newExpiry->format('d M Y')}.\n\nYou can manage it from My Services.\n\nDrypp",
-                function ($message) use ($user, $domain): void {
-                    $message->to($user->email)->subject("Domain renewed: {$domain}");
-                }
+            app(\App\Services\TransactionalNotificationService::class)->queue(
+                $user,
+                'domain-renewal-confirmed:'.$renewal->id,
+                'domain_renewal_confirmation',
+                'Domain renewed: '.$domain,
+                [
+                    "Your domain {$domain} has been renewed.",
+                    'New expiry date: '.$newExpiry->format('d M Y'),
+                ],
+                'Manage your services',
+                route('my-services.index'),
+                ['domain_renewal_id' => $renewal->id],
             );
-            $renewal->update(['notification_sent_at' => now()]);
         } catch (\Throwable $exception) {
             report($exception);
         }
