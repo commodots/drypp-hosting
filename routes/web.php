@@ -16,6 +16,7 @@ use App\Http\Controllers\User\ReportController;
 use App\Http\Controllers\User\TrackingController;
 use App\Http\Controllers\User\AutomationController;
 use App\Http\Controllers\User\DomainRegistrantController;
+use App\Http\Controllers\User\DomainManagementController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboard;
 use App\Http\Controllers\Admin\CampaignController as AdminCampaignController;
 use App\Http\Controllers\Admin\PackageController as AdminPackageController;
@@ -80,6 +81,23 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     Route::get('/settings', [ProfileController::class, 'edit'])->name('settings.index');
     Route::get('/my-services', [ServiceController::class, 'index'])->name('my-services.index');
+    Route::get('/my-services/{service}/manage-domain', [DomainManagementController::class, 'show'])
+        ->name('my-services.domains.show');
+    Route::post('/my-services/{service}/renew-domain', [DomainManagementController::class, 'renew'])
+        ->middleware('throttle:10,1')
+        ->name('my-services.domains.renew');
+    Route::post('/my-services/{service}/dns', [DomainManagementController::class, 'createDnsRecord'])
+        ->middleware('throttle:20,1')
+        ->name('my-services.domains.dns.store');
+    Route::post('/my-services/{service}/dns/{recordId}', [DomainManagementController::class, 'updateDnsRecord'])
+        ->middleware('throttle:20,1')
+        ->name('my-services.domains.dns.update');
+    Route::delete('/my-services/{service}/dns/{recordId}', [DomainManagementController::class, 'deleteDnsRecord'])
+        ->middleware('throttle:20,1')
+        ->name('my-services.domains.dns.delete');
+    Route::put('/my-services/{service}/nameservers', [DomainManagementController::class, 'updateNameservers'])
+        ->middleware('throttle:10,1')
+        ->name('my-services.domains.nameservers.update');
     Route::get('/my-services/{service}/domain-registrant', [DomainRegistrantController::class, 'edit'])
         ->name('my-services.domain-registrant.edit');
     Route::post('/my-services/{service}/domain-registrant', [DomainRegistrantController::class, 'store'])

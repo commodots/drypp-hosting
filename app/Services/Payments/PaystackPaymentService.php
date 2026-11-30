@@ -4,10 +4,13 @@ namespace App\Services\Payments;
 
 use App\Models\HostingAccount;
 use App\Models\Cart;
+use App\Models\DomainRenewal;
 use App\Models\PaymentTransaction;
 use App\Models\ServiceOrder;
+use App\Models\ServiceOrderItem;
 use App\Models\UserService;
 use App\Jobs\ProvisionHostingAccount;
+use App\Jobs\RenewPorkbunDomain;
 use App\Services\ServiceOrderExpiryService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -327,7 +330,8 @@ class PaystackPaymentService
 
         $newlyPaid = false;
         $hostingAccountIds = [];
-        $paidOrder = DB::transaction(function () use ($order, $attempt, $data, &$newlyPaid, &$hostingAccountIds) {
+        $domainRenewalItemIds = [];
+        $paidOrder = DB::transaction(function () use ($order, $attempt, $data, &$newlyPaid, &$hostingAccountIds, &$domainRenewalItemIds) {
             $lockedOrder = ServiceOrder::whereKey($order->id)->lockForUpdate()->firstOrFail();
             $lockedAttempt = PaymentTransaction::whereKey($attempt->id)->lockForUpdate()->firstOrFail();
             if (in_array($lockedOrder->status, ['paid', 'processing', 'partially_fulfilled', 'fulfilled'], true)) {
@@ -362,6 +366,32 @@ class PaystackPaymentService
             // The unique order-item key makes this safe against duplicate webhook delivery.
             $orderItems = $lockedOrder->items()->with('hostingPackage')->get();
             foreach ($orderItems as $item) {
+                if ($item->item_type === 'domain_renewal') {
+                    $renewal = DomainRenewal::query()
+                        ->where('service_order_item_id', $item->id)
+                        ->lockForUpdate()
+                        ->first();
+                    if (! $renewal) {
+                        $domainRegistrationId = data_get($lockedOrder->metadata, 'domain_registration_id');
+                        if (! $domainRegistrationId) {
+                            throw new RuntimeException('Paid domain renewal is missing its registrar record.');
+                        }
+                        $renewal = DomainRenewal::create([
+                            'service_order_item_id' => $item->id,
+                            'domain_registration_id' => $domainRegistrationId,
+                            'user_id' => $lockedOrder->user_id,
+                            'status' => 'queued',
+                            'old_expires_at' => data_get($item->item_metadata, 'renewal.old_expires_at'),
+                        ]);
+                    } else {
+                        $renewal->update(['status' => 'queued']);
+                    }
+                    $item->setFulfillmentStatus('provisioning');
+                    $domainRenewalItemIds[] = $item->id;
+
+                    continue;
+                }
+
                 if ($item->item_type === 'hosting' && $item->hosting_package_id && $item->domain_name) {
                     $hostingAccount = HostingAccount::firstOrCreate(
                         ['service_order_item_id' => $item->id],
@@ -459,6 +489,29 @@ class PaystackPaymentService
         });
 
         if ($newlyPaid) {
+            foreach (array_unique($domainRenewalItemIds) as $domainRenewalItemId) {
+                try {
+                    RenewPorkbunDomain::dispatch($domainRenewalItemId)->afterCommit();
+                } catch (\Throwable $exception) {
+                    report($exception);
+                    $renewal = DomainRenewal::query()
+                        ->where('service_order_item_id', $domainRenewalItemId)
+                        ->first();
+                    if ($renewal) {
+                        $renewal->update([
+                            'status' => 'failed',
+                            'last_error_code' => 'dispatch_failed',
+                            'last_error_message' => 'The paid renewal could not be queued. Contact support; do not pay again.',
+                        ]);
+                        $renewal->orderItem?->setFulfillmentStatus('renewal_failed');
+                    }
+                    Log::error('Domain renewal job dispatch failed.', [
+                        'service_order_item_id' => $domainRenewalItemId,
+                        'payment_reference' => $reference,
+                    ]);
+                }
+            }
+
             foreach (array_unique($hostingAccountIds) as $hostingAccountId) {
                 try {
                     ProvisionHostingAccount::dispatch($hostingAccountId)->afterCommit();

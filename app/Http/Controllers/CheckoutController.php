@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\HostingPackage;
 use App\Models\ServiceOrder;
 use App\Services\CartService;
+use App\Services\Domain\PorkbunRenewalService;
 use App\Services\ServiceOrderExpiryService;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -48,7 +49,8 @@ class CheckoutController extends Controller
         Request $request,
         ServiceOrder $order,
         ServiceOrderExpiryService $expiry,
-        \App\Services\Payments\PaystackPaymentService $payments
+        \App\Services\Payments\PaystackPaymentService $payments,
+        PorkbunRenewalService $renewals
     )
     {
         abort_unless($order->user_id === auth()->id(), 403);
@@ -64,6 +66,9 @@ class CheckoutController extends Controller
         }
 
         try {
+            if ($order->items()->where('item_type', 'domain_renewal')->exists()) {
+                $renewals->assertOrderQuoteCurrent($order);
+            }
             $authorizationUrl = $payments->initializeForOrder(
                 $order,
                 $request->user()->email,
@@ -91,6 +96,6 @@ class CheckoutController extends Controller
         }
 
         return redirect()->route('my-services.index')
-            ->with('status', 'Payment verified. Your services are listed below and hosting provisioning has been queued. An order confirmation has been sent to your email address.');
+            ->with('status', 'Payment verified. Your services are listed below; any required fulfilment has been queued. An order confirmation has been sent to your email address.');
     }
 }

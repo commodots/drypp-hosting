@@ -65,6 +65,12 @@
                                         @endif
                                     </a>
                                 @endif
+                                @if($service->service_type === 'domain' && $service->status === 'active'
+                                    && $service->domainRegistration?->status === 'registered')
+                                    <a href="{{ route('my-services.domains.show', $service) }}" class="mt-2 inline-flex text-sm font-semibold text-blue-700 hover:text-blue-900">
+                                        Manage DNS and renew
+                                    </a>
+                                @endif
                             </div>
                             @php
                                 $statusClasses = match ($service->status) {
