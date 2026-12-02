@@ -46,7 +46,7 @@
             position: sticky;
             top: 0;
             height: 100vh;
-            z-index: 60;
+            z-index: 70;
             box-shadow: 12px 0 32px rgba(12, 23, 48, .08)
         }
 

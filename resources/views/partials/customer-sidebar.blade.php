@@ -36,6 +36,9 @@
     <nav class="customer-nav">
         <a href="{{ route('settings.index') }}" class="{{ request()->routeIs('settings.*') ? 'active' : '' }}"><span
                 class="customer-nav-icon">⚙</span>Settings</a>
+        <a href="{{ route('notifications.index', absolute: false) }}"
+            class="{{ request()->routeIs('notifications.*') ? 'active' : '' }}"><span
+                class="customer-nav-icon">◉</span>Notifications</a>
         <a href="{{ route('home') }}"><span class="customer-nav-icon">↗</span>View website</a>
     </nav>
     <div class="customer-sidebar-footer">

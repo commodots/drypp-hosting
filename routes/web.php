@@ -9,6 +9,7 @@ use App\Http\Controllers\CartController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\User\CampaignController;
 use App\Http\Controllers\User\DashboardController;
+use App\Http\Controllers\User\NotificationController;
 use App\Http\Controllers\User\ServiceController;
 use App\Http\Controllers\User\ContactController;
 use App\Http\Controllers\User\ContactGroupController;
@@ -121,6 +122,7 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     Route::get('/settings', [ProfileController::class, 'edit'])->name('settings.index');
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::get('/my-services', [ServiceController::class, 'index'])->name('my-services.index');
     Route::get('/my-services/{service}/manage-domain', [DomainManagementController::class, 'show'])
         ->name('my-services.domains.show');

@@ -21,6 +21,9 @@ class AdminInterfaceTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $pages = [
             'admin.dashboard',
+            'admin.campaigns.index',
+            'admin.packages.index',
+            'admin.smtps.index',
             'admin.hosting.index',
             'admin.hosting.packages',
             'admin.hosting.servers',
@@ -74,6 +77,19 @@ class AdminInterfaceTest extends TestCase
             ->assertDontSee('aria-label="Customer navigation"', false)
             ->assertDontSee('Customer view')
             ->assertDontSee('Admin portal');
+    }
+
+    public function test_admin_sidebar_uses_same_origin_links(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Admin overview')
+            ->assertSee('href="/admin/dashboard"', false)
+            ->assertSee('href="/admin/customers"', false)
+            ->assertSee('href="/admin/hosting/packages"', false);
     }
 
     public function test_admin_routes_deny_guests_and_customer_accounts(): void
