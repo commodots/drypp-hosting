@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\CampaignMessage;
 use App\Models\PaymentWebhookEvent;
 use App\Services\Payments\PaystackPaymentService;
-use Illuminate\Http\Request;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -15,8 +15,34 @@ class WebhookController extends Controller
     /** Handle SendGrid webhook events. */
     public function sendgrid(Request $request)
     {
-        foreach ($request->all() as $event) {
-            if (!isset($event['custom_args']['uuid'])) {
+        $publicKey = config('services.sendgrid.webhook_public_key');
+        $signature = base64_decode((string) $request->header('x-twilio-email-event-webhook-signature', ''), true);
+        $timestamp = (string) $request->header('x-twilio-email-event-webhook-timestamp', '');
+        $key = $publicKey ? openssl_pkey_get_public($publicKey) : false;
+
+        if (
+            $key === false
+            || $signature === false
+            || ! ctype_digit($timestamp)
+            || abs(time() - (int) $timestamp) > 300
+            || openssl_verify($timestamp.$request->getContent(), $signature, $key, OPENSSL_ALGO_SHA256) !== 1
+        ) {
+            Log::warning('Rejected SendGrid webhook with invalid signature.');
+
+            return response()->json(['message' => 'Invalid signature.'], 401);
+        }
+
+        $events = $request->json()->all();
+        if (! array_is_list($events)) {
+            return response()->json(['message' => 'Invalid event payload.'], 422);
+        }
+
+        foreach ($events as $event) {
+            if (! is_array($event)) {
+                continue;
+            }
+
+            if (! is_array($event['custom_args'] ?? null) || ! isset($event['custom_args']['uuid'])) {
                 continue;
             }
 
@@ -46,8 +72,9 @@ class WebhookController extends Controller
         $signature = (string) $request->header('x-paystack-signature', '');
         $expectedSignature = $secret ? hash_hmac('sha512', $request->getContent(), $secret) : '';
 
-        if (!$secret || $signature === '' || !hash_equals($expectedSignature, $signature)) {
+        if (! $secret || $signature === '' || ! hash_equals($expectedSignature, $signature)) {
             Log::warning('Rejected Paystack webhook with invalid signature.');
+
             return response()->json(['message' => 'Invalid signature.'], 401);
         }
 
@@ -96,6 +123,7 @@ class WebhookController extends Controller
                 'last_error' => Str::limit($exception->getMessage(), 500),
             ]);
             report($exception);
+
             // Non-2xx asks Paystack to retry transient verification failures.
             return response()->json(['message' => 'Transaction verification is pending.'], 500);
         }

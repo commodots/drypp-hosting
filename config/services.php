@@ -2,6 +2,9 @@
 
 return [
     'support_email' => env('SUPPORT_EMAIL'),
+    'sendgrid' => [
+        'webhook_public_key' => env('SENDGRID_WEBHOOK_PUBLIC_KEY'),
+    ],
     'paystack' => [
         'secret_key' => env('PAYSTACK_SECRET_KEY'),
         'public_key' => env('PAYSTACK_PUBLIC_KEY'),

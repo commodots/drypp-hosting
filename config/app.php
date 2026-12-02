@@ -54,6 +54,13 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    'force_https' => env('APP_FORCE_HTTPS', env('APP_ENV') === 'production'),
+
+    'trusted_proxies' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', env('TRUSTED_PROXIES', ''))
+    ))),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

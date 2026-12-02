@@ -65,6 +65,15 @@ Keep secrets only in the private `.env` file or deployment secret manager. The p
 
 The focused Porkbun, WHM provisioning, and cPanel management feature tests cover payment and provisioning idempotency, ownership checks, safe cPanel SSO redirects, provider permission failures, and usage statistics using fake provider responses. PHP syntax checks pass for the integration files. Run the full Laravel test suite and staging checks against designated provider accounts before production deployment; live merchant currency/account capability and Verpex reseller permissions cannot be confirmed from repository tests.
 
+## Production security and queue operations
+
+- Set `APP_ENV=production`, `APP_DEBUG=false`, and `APP_URL=https://your-domain`. `APP_FORCE_HTTPS` and `SESSION_SECURE_COOKIE` default to enabled in production; leave them enabled. Local development may use `APP_DEBUG=true` and HTTP without changing these production defaults.
+- HTTPS redirection uses the configured `APP_URL` host. If TLS terminates at a reverse proxy, set `TRUSTED_PROXIES` to the proxy's exact IP address(es), so Laravel can trust its forwarded HTTPS scheme. Do not trust arbitrary forwarded headers.
+- Configure SendGrid Event Webhook signed-payload verification and set `SENDGRID_WEBHOOK_PUBLIC_KEY` to its public key. Unsigned, invalid, and stale webhook requests are rejected before message or SMTP status changes.
+- The Supervisor example at `deploy/supervisor/drypp.conf` runs one persistent database queue worker and Laravel's scheduler with automatic restarts and log rotation. Adjust the project path and service user for the host, install it in Supervisor's configuration directory, then run `supervisorctl reread`, `supervisorctl update`, and verify both programs with `supervisorctl status`.
+- For paid hosting orders, a failed queue dispatch records the service as `provisioning_failed` without reversing payment. An authorized admin can retry provisioning from the admin provisioning page; this creates no payment attempt. Keep the queue worker monitored and inspect failed jobs with `php artisan queue:failed`; retry a job only after resolving its cause.
+- Configure encrypted database and storage backups, retention, and restore drills in the hosting platform. Keep production credentials in its secret manager, not this repository. Use a production error-monitoring provider with secret/PII redaction and alerting for failed jobs, provider outages, and webhook failures.
+
 
 ### Hosting pricing note
 The updated hosting catalogue seeds Standard Hosting ($30/year, 3 GB storage, 30 GB bandwidth, 10 email accounts, 2 databases), Business Hosting ($50/year, 6 GB storage, 60 GB bandwidth, 20 email accounts, 4 databases), and Professional Hosting ($100/year, 10 GB storage, 100 GB bandwidth, 40 email accounts, 10 databases). Currency selector values are illustrative display conversions, not live FX quotes. Verify and update exchange rates before launch. The existing payment flow must be updated and tested separately before accepting live USD charges.

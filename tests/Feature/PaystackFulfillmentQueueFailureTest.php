@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ProvisionHostingAccount;
 use App\Models\HostingPackage;
 use App\Models\HostingServer;
 use App\Models\HostingAccount;
@@ -113,6 +114,18 @@ class PaystackFulfillmentQueueFailureTest extends TestCase
             ->assertRedirect(route('my-services.index'));
 
         $this->assertSame(1, HostingAccount::where('service_order_item_id', $item->id)->count());
+        $this->assertSame(1, PaymentTransaction::where('reference', $reference)->count());
+        Http::assertSentCount(1);
+
+        Queue::fake();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)
+            ->post(route('admin.provisioning.retry', $account))
+            ->assertRedirect();
+
+        Queue::assertPushed(ProvisionHostingAccount::class, fn ($job) => $job->hostingAccountId === $account->id);
+        $this->assertSame('pending_provisioning', $account->fresh()->status);
+        $this->assertSame('processing', $order->fresh()->status);
         $this->assertSame(1, PaymentTransaction::where('reference', $reference)->count());
         Http::assertSentCount(1);
     }
