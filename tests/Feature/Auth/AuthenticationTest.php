@@ -14,7 +14,8 @@ class AuthenticationTest extends TestCase
     {
         $response = $this->get('/login');
 
-        $response->assertStatus(200);
+        $response->assertStatus(200)
+            ->assertSee('action="/login"', false);
     }
 
     public function test_users_can_authenticate_using_the_login_screen(): void
@@ -46,7 +47,12 @@ class AuthenticationTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $response = $this->actingAs($user)->post('/logout');
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('action="/logout"', false);
+
+        $response = $this->post('/logout');
 
         $this->assertGuest();
         $response->assertRedirect('/');

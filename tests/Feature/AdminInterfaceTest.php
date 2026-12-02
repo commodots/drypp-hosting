@@ -59,7 +59,21 @@ class AdminInterfaceTest extends TestCase
             ->assertSee('aria-label="Customer navigation"', false)
             ->assertSee('Email campaigns')
             ->assertSee('My Services')
-            ->assertDontSee('aria-label="Admin navigation"', false);
+            ->assertDontSee('aria-label="Admin navigation"', false)
+            ->assertDontSee('Admin portal');
+    }
+
+    public function test_admin_account_keeps_admin_navigation_on_customer_routes(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('aria-label="Admin navigation"', false)
+            ->assertDontSee('aria-label="Customer navigation"', false)
+            ->assertDontSee('Customer view')
+            ->assertDontSee('Admin portal');
     }
 
     public function test_admin_routes_deny_guests_and_customer_accounts(): void

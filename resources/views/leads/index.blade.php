@@ -1,5 +1,80 @@
-@extends('public.layout')
-@section('title','Lead Generation — Drypp')
-@section('body')
-<div class="dashboard-shell"><header class="appbar"><div class="wrap appnav"><a class="brand" href="{{ route('home') }}"><span class="drop">◒</span>drypp</a><nav class="navlinks"><a href="{{ route('dashboard') }}">Email Marketing</a><a href="{{ route('hosting.index') }}">Hosting</a><a href="{{ route('leads.index') }}" style="color:var(--blue)">Lead Generation</a></nav><a class="btn btn-light" href="{{ route('dashboard') }}">Dashboard</a></div></header><main class="wrap content"><span class="eyebrow">Drypp Prospecting</span><h1 style="margin-top:16px">Find the right prospects.</h1><p class="muted" style="max-width:700px;line-height:1.7">Build focused prospecting lists by geography, industry and role. The next integration will connect these workflows to approved data providers and transparent lead packages.</p><div class="cards" style="margin:25px 0"><article class="card"><div class="iconbox">◎</div><h3>Define your audience</h3><p>Choose target country, industry, company size and job roles before starting a prospecting job.</p></article><article class="card"><div class="iconbox">✦</div><h3>Build a targeted list</h3><p>Filter and organize business prospects using authorized data sources, with source and verification details.</p></article><article class="card"><div class="iconbox">⇩</div><h3>Export and follow up</h3><p>Download eligible results and use Drypp's campaign tools for permission-appropriate outreach.</p></article></div><div class="panel"><h2 style="margin-top:0">Lead packages</h2><p class="muted">Lead-provider pricing and automated delivery have not been connected yet. No charge will be taken from this screen.</p><div class="cards"><div class="card"><span class="pill">STARTER</span><h3>Targeted starter list</h3><p>Smaller prospecting jobs for testing an audience.</p><span class="status">Coming soon</span></div><div class="card"><span class="pill">GROWTH</span><h3>Growth prospecting</h3><p>More filters, larger jobs and structured exports.</p><span class="status">Coming soon</span></div><div class="card"><span class="pill">BUSINESS</span><h3>Business prospecting</h3><p>Advanced segmentation and larger research requests.</p><span class="status">Coming soon</span></div></div></div></main></div>
+@extends('layouts.app')
+@section('title', 'Lead Generation')
+@section('content')
+    <div class="mx-auto max-w-7xl space-y-6">
+        <section class="rounded-2xl bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-900 p-6 text-white shadow md:p-8">
+            <div class="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+                <div>
+                    <p class="text-sm font-semibold uppercase tracking-wide text-blue-200">Drypp prospecting</p>
+                    <h1 class="mt-2 text-2xl font-bold md:text-3xl">Find the right prospects.</h1>
+                    <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
+                        Build focused prospecting lists by geography, industry, company size, and role.
+                    </p>
+                </div>
+                <div class="flex flex-wrap gap-3">
+                    <a href="{{ route('campaigns.index') }}"
+                        class="rounded-lg bg-white px-4 py-3 text-sm font-semibold text-slate-900 hover:bg-blue-50">
+                        Email Marketing
+                    </a>
+                    <a href="{{ route('my-services.index') }}"
+                        class="rounded-lg border border-white/30 px-4 py-3 text-sm font-semibold text-white hover:bg-white/10">
+                        My Services
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <section class="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div class="grid h-11 w-11 place-items-center rounded-xl bg-indigo-50 text-xl text-indigo-700" aria-hidden="true">◎</div>
+                <h2 class="mt-4 text-base font-bold text-slate-900">Define your audience</h2>
+                <p class="mt-2 text-sm leading-6 text-slate-600">
+                    Choose target country, industry, company size, and job roles before starting a prospecting job.
+                </p>
+            </article>
+            <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div class="grid h-11 w-11 place-items-center rounded-xl bg-blue-50 text-xl text-blue-700" aria-hidden="true">✦</div>
+                <h2 class="mt-4 text-base font-bold text-slate-900">Build a targeted list</h2>
+                <p class="mt-2 text-sm leading-6 text-slate-600">
+                    Organize business prospects using authorized data sources, with source and verification details.
+                </p>
+            </article>
+            <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div class="grid h-11 w-11 place-items-center rounded-xl bg-cyan-50 text-xl text-cyan-700" aria-hidden="true">⇩</div>
+                <h2 class="mt-4 text-base font-bold text-slate-900">Export and follow up</h2>
+                <p class="mt-2 text-sm leading-6 text-slate-600">
+                    Download eligible results and use Drypp’s campaign tools for permission-appropriate outreach.
+                </p>
+            </article>
+        </section>
+
+        <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
+            <div class="mb-5">
+                <h2 class="text-lg font-bold text-slate-900">Lead packages</h2>
+                <p class="mt-1 text-sm leading-6 text-slate-600">
+                    Provider pricing and automated delivery are not connected yet. This page will not submit a request or charge you.
+                </p>
+            </div>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <article class="rounded-lg border border-slate-200 p-5">
+                    <span class="inline-flex rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blue-700">Starter</span>
+                    <h3 class="mt-4 text-base font-bold text-slate-900">Targeted starter list</h3>
+                    <p class="mt-2 text-sm leading-6 text-slate-600">Smaller prospecting jobs for testing an audience.</p>
+                    <span class="mt-4 inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">Coming soon</span>
+                </article>
+                <article class="rounded-lg border border-slate-200 p-5">
+                    <span class="inline-flex rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-indigo-700">Growth</span>
+                    <h3 class="mt-4 text-base font-bold text-slate-900">Growth prospecting</h3>
+                    <p class="mt-2 text-sm leading-6 text-slate-600">More filters, larger jobs, and structured exports.</p>
+                    <span class="mt-4 inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">Coming soon</span>
+                </article>
+                <article class="rounded-lg border border-slate-200 p-5">
+                    <span class="inline-flex rounded-full bg-cyan-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-cyan-700">Business</span>
+                    <h3 class="mt-4 text-base font-bold text-slate-900">Business prospecting</h3>
+                    <p class="mt-2 text-sm leading-6 text-slate-600">Advanced segmentation and larger research requests.</p>
+                    <span class="mt-4 inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">Coming soon</span>
+                </article>
+            </div>
+        </section>
+    </div>
 @endsection

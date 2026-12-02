@@ -28,7 +28,7 @@
                         <p class="mt-2 text-sm text-slate-400">Sign in to manage your Drypp services.</p>
                     </div>
                     <x-auth-session-status class="mb-4 text-sm text-emerald-300" :status="session('status')" />
-                    <form method="POST" action="{{ route('login') }}" class="space-y-5">
+                    <form method="POST" action="{{ route('login', absolute: false) }}" class="space-y-5">
                         @csrf
                         @if(request()->query('redirect'))
                             <input type="hidden" name="redirect" value="{{ request()->query('redirect') }}">

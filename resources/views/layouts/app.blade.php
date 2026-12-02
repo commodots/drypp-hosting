@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-@php($isAdminPage = request()->routeIs('admin.*'))
+@php($isAdminPage = auth()->user()?->role === 'admin' || request()->routeIs('admin.*'))
 
 <head>
     <meta charset="utf-8">
@@ -666,7 +666,7 @@
 
 <body class="{{ $isAdminPage ? 'admin-body' : 'customer-body' }}">
     <div class="admin-frame">
-        @if ($isAdminPage)
+        @if (auth()->user()?->role === 'admin')
             @include('partials.sidebar')
         @elseif (auth()->check())
             @include('partials.customer-sidebar')

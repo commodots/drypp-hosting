@@ -67,10 +67,9 @@
     <div class="admin-nav-label" style="margin-top:18px">Account</div>
     <nav class="admin-nav">
         <a href="{{ route('home') }}"><span class="admin-nav-icon">↗</span>View website</a>
-        <a href="{{ route('dashboard') }}"><span class="admin-nav-icon">⌂</span>Customer view</a>
     </nav>
     <div class="admin-sidebar-footer">
-        <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" class="admin-logout">↪ &nbsp;
+        <form method="POST" action="{{ route('logout', absolute: false) }}">@csrf<button type="submit" class="admin-logout">↪ &nbsp;
                 Sign out</button></form>
         <div style="padding:5px 12px 0">Drypp Admin · {{ date('Y') }}</div>
     </div>

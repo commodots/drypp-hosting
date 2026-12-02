@@ -36,9 +36,6 @@
     <nav class="customer-nav">
         <a href="{{ route('settings.index') }}" class="{{ request()->routeIs('settings.*') ? 'active' : '' }}"><span
                 class="customer-nav-icon">⚙</span>Settings</a>
-        @if (auth()->user()?->role === 'admin')
-            <a href="{{ route('admin.dashboard') }}"><span class="customer-nav-icon">▤</span>Admin portal</a>
-        @endif
         <a href="{{ route('home') }}"><span class="customer-nav-icon">↗</span>View website</a>
     </nav>
     <div class="customer-sidebar-footer">
@@ -46,7 +43,7 @@
             <span class="customer-avatar">{{ strtoupper(substr(auth()->user()->name ?? 'U', 0, 1)) }}</span>
             <span><strong>{{ auth()->user()->name }}</strong><small>{{ auth()->user()->email }}</small></span>
         </div>
-        <form method="POST" action="{{ route('logout') }}">
+        <form method="POST" action="{{ route('logout', absolute: false) }}">
             @csrf
             <button type="submit" class="customer-logout">↪ &nbsp; Sign out</button>
         </form>
