@@ -218,6 +218,16 @@ html[data-theme="light"] .admin-hosting-page {
 <script>
 (function(){
   var html=document.documentElement, themeButton=document.getElementById('theme-toggle');
+  document.querySelectorAll('form').forEach(function(form){
+    form.addEventListener('submit',function(event){
+      var button=event.submitter||form.querySelector('[data-loading-text]');
+      if(!button||!button.hasAttribute('data-loading-text'))return;
+      button.disabled=true;
+      button.textContent=button.getAttribute('data-loading-text');
+      button.setAttribute('aria-busy','true');
+      form.setAttribute('aria-busy','true');
+    });
+  });
   function setTheme(theme){html.setAttribute('data-theme',theme);if(themeButton){themeButton.innerHTML=theme==='dark'?'☼ <span>Light mode</span>':'☾ <span>Dark mode</span>';}}
   var savedTheme='dark';try{savedTheme=localStorage.getItem('drypp-theme')||'dark';}catch(e){} setTheme(savedTheme);
   if(themeButton) themeButton.addEventListener('click',function(){var next=html.getAttribute('data-theme')==='dark'?'light':'dark';setTheme(next);try{localStorage.setItem('drypp-theme',next);}catch(e){}});

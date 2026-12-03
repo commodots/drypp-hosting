@@ -38,7 +38,7 @@
 <section class="domain-band domain-band-inline" id="domain-search-section"><div class="wrap">
   <div class="domain-inline-box">
     <form class="domain-search-form" id="domain-search-inline" action="{{ route('domains.search') }}" method="get">
-      <label class="sr-only" for="domain-search-input">Domain name</label><span class="domain-prefix">www.</span><input id="domain-search-input" name="domain" type="text" placeholder="yourbusiness.com" autocomplete="off" required><button class="btn btn-primary" type="submit">Check availability ↗</button>
+      <label class="sr-only" for="domain-search-input">Domain name</label><span class="domain-prefix">www.</span><input id="domain-search-input" name="domain" type="text" placeholder="yourbusiness.com" autocomplete="off" required><button class="btn btn-primary" type="submit" data-loading-text="Checking...">Check availability ↗</button>
     </form>
     <div class="domain-exts"><span>.com</span><span>.net</span><span>.org</span><span>.co</span><span>.com.ng</span><span class="ext-note">More extensions available</span></div>
     <div class="domain-assurance"><span>Clear package limits</span><span>Secure account access</span><span>Manage services in one dashboard</span></div>

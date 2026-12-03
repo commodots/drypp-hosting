@@ -146,10 +146,12 @@ class DomainRegistrationService
         $availability = $this->porkbun->checkAvailability($domain);
         $availabilityData = data_get($availability, 'json.response', []);
         $available = strtolower((string) data_get($availabilityData, 'avail', data_get($availabilityData, 'availability', '')));
-        $sandboxResponse = (bool) data_get($availabilityData, 'sandbox', false);
+        $sandboxResponse = filter_var(data_get($availabilityData, 'sandbox', false), FILTER_VALIDATE_BOOLEAN);
         $sandboxConfigured = (bool) config('services.porkbun.sandbox', true);
+        $sandboxMismatch = is_array($availabilityData) && array_key_exists('sandbox', $availabilityData)
+            && $sandboxResponse !== $sandboxConfigured;
         if (! $availability['successful'] || ! in_array($available, ['yes', 'available'], true)
-            || $sandboxResponse !== $sandboxConfigured) {
+            || $sandboxMismatch) {
             $this->fail($registration, 'domain_unavailable', 'The domain is no longer available for registration.');
 
             return;

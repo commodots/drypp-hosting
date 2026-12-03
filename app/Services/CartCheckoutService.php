@@ -43,6 +43,14 @@ class CartCheckoutService
         if ($cart->items->isEmpty()) {
             throw new RuntimeException('Your cart is empty.');
         }
+        if (config('app.env') === 'production' && config('services.porkbun.sandbox')
+            && $cart->items->contains(fn (CartItem $item) => $item->item_type === 'domain_registration')) {
+            throw new RuntimeException('Sandbox domain purchases are disabled in production.');
+        }
+        if (! in_array(config('app.env'), ['production', 'testing'], true)
+            && $cart->items->contains(fn (CartItem $item) => $item->item_type === 'hosting')) {
+            throw new RuntimeException('Hosting checkout is disabled outside production because this environment has no isolated WHM test server. Domain-only sandbox checkout is available.');
+        }
 
         $cartItems = $cart->items->sortBy('id')->values();
         $itemIds = $cartItems->modelKeys();

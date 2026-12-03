@@ -18,7 +18,27 @@ class RegistrationTest extends TestCase
     {
         $response = $this->get('/register');
 
-        $response->assertStatus(200);
+        $response->assertStatus(200)
+            ->assertSee('at least 8 characters')
+            ->assertSee('a lowercase letter')
+            ->assertSee('an uppercase letter')
+            ->assertSee('a number')
+            ->assertSee('a symbol')
+            ->assertSee('id="password_confirmation_status"', false)
+            ->assertSee('data-loading-text="Creating account..."', false);
+    }
+
+    public function test_registration_rejects_passwords_that_do_not_match(): void
+    {
+        $response = $this->post('/register', [
+            'name' => 'Test User',
+            'email' => 'mismatch@example.test',
+            'password' => 'Complex!Password123',
+            'password_confirmation' => 'Different!Password123',
+        ]);
+
+        $response->assertSessionHasErrors('password');
+        $this->assertDatabaseMissing('users', ['email' => 'mismatch@example.test']);
     }
 
     public function test_new_users_can_register(): void

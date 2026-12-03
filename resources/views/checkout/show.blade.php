@@ -1,133 +1,115 @@
-@extends('public.layout')
-@section('title', 'Checkout ' . $order->order_number . ' — Drypp')
-@section('body')
-    <div class="dashboard-shell">
-        <header class="appbar">
-            <div class="wrap appnav"><a class="brand" href="{{ route('home') }}"><span class="drop">◒</span>drypp</a><a
-                    class="btn btn-light" href="{{ route('cart.index') }}">← Cart</a></div>
-        </header>
-        <main class="wrap content checkout-page">
-            <h1>Review your order</h1>
-            <p class="muted">One combined order and one secure payment.</p>
-            @if (session('status'))
-                <div class="notice" role="status">{{ session('status') }}</div>
-            @endif
-            @if ($errors->any())
-                <div class="checkout-error" role="alert">{{ $errors->first() }}</div>
-            @endif
+@extends('layouts.app')
+@section('title', 'Checkout')
+@section('content')
+    <div class="mx-auto max-w-7xl space-y-6">
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+                <p class="text-sm font-semibold uppercase tracking-wide text-blue-700">Marketplace / Secure checkout</p>
+                <h1 class="mt-1 text-2xl font-bold text-slate-900 md:text-3xl">Review your order</h1>
+                <p class="mt-2 text-sm text-slate-500">One combined order and one secure payment.</p>
+            </div>
+            <a href="{{ route('cart.index') }}"
+                class="inline-flex w-fit items-center rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+                Back to cart
+            </a>
+        </div>
 
-            <section class="panel order-panel">
-                <div class="order-heading">
-                    <div><span class="pill">{{ $order->order_number }}</span>
-                        <h2>{{ $order->items->count() > 1 ? 'Marketplace order' : ($order->items->first()?->domain_name ?: $order->items->first()?->hostingPackage?->name ?: 'Drypp service') }}
+        @if (config('services.porkbun.sandbox') && $order->items->contains('item_type', 'domain_registration'))
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="status">
+                Sandbox order: use Paystack test credentials and a test payment method. Domain registration runs in Porkbun's isolated sandbox.
+            </div>
+        @endif
+
+        <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.8fr)]">
+            <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div class="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-start sm:justify-between md:p-6">
+                    <div class="min-w-0">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Order {{ $order->order_number }}</p>
+                        <h2 class="mt-2 break-words text-xl font-bold text-slate-900">
+                            {{ $order->items->count() > 1 ? 'Marketplace order' : ($order->items->first()?->domain_name ?: $order->items->first()?->hostingPackage?->name ?: 'Drypp service') }}
                         </h2>
-                        <p class="muted">Order items below are priced and recorded in
-                            {{ strtoupper($order->currency ?: 'USD') }}.</p>
+                        <p class="mt-1 text-sm text-slate-500">
+                            Items are priced and recorded in {{ strtoupper($order->currency ?: 'USD') }}.
+                        </p>
                     </div>
-                    <span class="status">{{ str_replace('_', ' ', ucfirst($order->status)) }}</span>
+                    @php
+                        $statusClass = match ($order->status) {
+                            'paid', 'fulfilled' => 'bg-green-100 text-green-800',
+                            'payment_failed', 'cancelled', 'expired' => 'bg-red-100 text-red-800',
+                            default => 'bg-amber-100 text-amber-800',
+                        };
+                    @endphp
+                    <span class="inline-flex w-fit shrink-0 rounded-full px-3 py-1 text-xs font-semibold {{ $statusClass }}">
+                        {{ str_replace('_', ' ', ucfirst($order->status)) }}
+                    </span>
                 </div>
-                <div class="order-lines">
+
+                <div class="divide-y divide-slate-100 px-5 md:px-6">
                     @foreach ($order->items as $item)
-                        <div class="order-line">
-                            <div>
-                                <strong>{{ ucwords(str_replace('_', ' ', $item->item_type)) }}</strong>
-                                <div>{{ $item->domain_name ?: $item->hostingPackage?->name ?: 'Service' }}</div>
-                                <small
-                                    class="muted">{{ $item->billing_period ? 'Billing period: ' . $item->billing_period : '' }}</small>
-                                <small class="muted">Fulfilment: {{ str_replace('_', ' ', ucfirst($item->fulfillment_status)) }}</small>
+                        <div class="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-sm font-semibold text-slate-900">{{ ucwords(str_replace('_', ' ', $item->item_type)) }}</span>
+                                    @if ($item->billing_period)
+                                        <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{{ ucfirst($item->billing_period) }}</span>
+                                    @endif
+                                </div>
+                                <p class="mt-1 break-words text-sm text-slate-700">
+                                    {{ $item->domain_name ?: $item->hostingPackage?->name ?: 'Service' }}
+                                </p>
+                                <p class="mt-1 text-xs text-slate-500">
+                                    Fulfilment: {{ str_replace('_', ' ', ucfirst($item->fulfillment_status)) }}
+                                </p>
                             </div>
-                            <strong>{{ strtoupper($item->currency) }}
-                                {{ number_format((float) $item->line_total, 2) }}</strong>
+                            <strong class="shrink-0 text-sm font-semibold text-slate-900">
+                                {{ strtoupper($item->currency) }} {{ number_format((float) $item->line_total, 2) }}
+                            </strong>
                         </div>
                     @endforeach
                 </div>
-                <div class="order-total"><span>Total due</span><strong>{{ $order->formattedAmount() }}</strong></div>
-                <p class="muted payment-note">Payment is processed securely by Paystack in
-                    {{ strtoupper($order->currency ?: 'USD') }}. Domains and hosting appear in My Services after payment
-                    confirmation; domain registration and hosting provisioning follow their provider workflows.</p>
-                @if ($order->status === 'awaiting_payment' && $order->expires_at)
-                    <p class="muted payment-note">Pay before {{ $order->expires_at->format('M j, Y g:i A') }} to keep your domain and hosting reservations.</p>
-                @endif
-                @if ($order->status === 'paid')
-                    <a class="btn btn-primary" href="{{ route('my-services.index') }}">View My Services</a>
-                @elseif ($order->status === 'awaiting_payment')
-                    <form method="POST" action="{{ route('checkout.pay', $order) }}">@csrf<button class="btn btn-primary"
-                            type="submit">Pay once with Paystack</button></form>
-                @elseif ($order->status === 'fulfilled' || $order->status === 'partially_fulfilled' || $order->status === 'processing')
-                    <a class="btn btn-primary" href="{{ route('my-services.index') }}">View My Services</a>
-                @else
-                    <a class="btn btn-light" href="{{ route('cart.index') }}">Return to cart</a>
-                @endif
             </section>
-        </main>
+
+            <aside class="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:sticky lg:top-24 md:p-6">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900">Payment summary</h2>
+                    <p class="mt-1 text-sm text-slate-500">{{ $order->items->count() }} item(s)</p>
+                </div>
+
+                <div class="flex items-center justify-between gap-4 border-t border-slate-100 pt-4 text-base font-bold text-slate-900">
+                    <span>Total due</span>
+                    <span class="text-right">{{ $order->formattedAmount() }}</span>
+                </div>
+
+                <p class="text-sm leading-6 text-slate-600">
+                    Payment is processed securely by Paystack in {{ strtoupper($order->currency ?: 'USD') }}. After payment confirmation, domains and hosting appear in My Services and follow their provider fulfilment workflows.
+                </p>
+
+                @if ($order->status === 'awaiting_payment' && $order->expires_at)
+                    <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-5 text-amber-900">
+                        Pay before {{ $order->expires_at->format('M j, Y g:i A') }} to keep your domain and hosting reservations.
+                    </div>
+                @endif
+
+                @if ($order->status === 'awaiting_payment')
+                    <form method="POST" action="{{ route('checkout.pay', $order) }}">
+                        @csrf
+                        <button class="w-full rounded-lg bg-blue-700 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                            type="submit" data-loading-text="Opening Paystack...">
+                            Pay once with Paystack
+                        </button>
+                    </form>
+                @elseif (in_array($order->status, ['paid', 'fulfilled', 'partially_fulfilled', 'processing'], true))
+                    <a class="block w-full rounded-lg bg-blue-700 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                        href="{{ route('my-services.index') }}">
+                        View My Services
+                    </a>
+                @else
+                    <a class="block w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-center text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                        href="{{ route('cart.index') }}">
+                        Return to cart
+                    </a>
+                @endif
+            </aside>
+        </div>
     </div>
-    <style>
-        .checkout-page {
-            max-width: 820px;
-            padding-top: 36px;
-            padding-bottom: 70px
-        }
-
-        .order-panel {
-            padding: 24px
-        }
-
-        .order-heading {
-            display: flex;
-            justify-content: space-between;
-            align-items: start;
-            gap: 14px
-        }
-
-        .order-heading h2 {
-            margin: 12px 0 5px
-        }
-
-        .order-heading p {
-            margin: 0
-        }
-
-        .order-lines {
-            margin-top: 22px;
-            border-top: 1px solid var(--border)
-        }
-
-        .order-line {
-            display: flex;
-            justify-content: space-between;
-            gap: 16px;
-            padding: 14px 0;
-            border-bottom: 1px solid var(--border)
-        }
-
-        .order-line small {
-            display: block;
-            margin-top: 5px
-        }
-
-        .order-line>strong {
-            white-space: nowrap
-        }
-
-        .order-total {
-            display: flex;
-            justify-content: space-between;
-            padding: 18px 0;
-            font-size: 19px
-        }
-
-        .payment-note {
-            font-size: 13px;
-            line-height: 1.6;
-            margin: 0 0 20px
-        }
-
-        .checkout-error {
-            padding: 12px 14px;
-            background: #fff0f0;
-            color: #a21c1c;
-            border-radius: 10px;
-            margin: 18px 0
-        }
-    </style>
 @endsection

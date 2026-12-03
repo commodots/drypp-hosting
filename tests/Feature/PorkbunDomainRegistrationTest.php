@@ -32,6 +32,8 @@ class PorkbunDomainRegistrationTest extends TestCase
 
     public function test_verified_paid_domain_is_registered_once_and_synced_to_my_services(): void
     {
+        config()->set('services.porkbun.sandbox', true);
+        config()->set('services.porkbun.api_key', 'pk1_sb_test-key');
         $registration = $this->createRegistration();
         Mail::fake();
         $getCount = 0;
@@ -65,6 +67,7 @@ class PorkbunDomainRegistrationTest extends TestCase
                     'avail' => 'yes',
                     'price' => 10,
                     'premium' => false,
+                    'sandbox' => true,
                 ]]);
             }
             if (str_contains($url, '/domain/create/')) {

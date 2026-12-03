@@ -24,6 +24,7 @@ class DomainSearchController extends Controller
             $base = substr($domain, 0, strrpos($domain, '.'));
             $extensions = array_values(array_unique([substr(strrchr($domain, '.'), 1), 'com', 'net', 'org', 'co', 'io', 'app', 'dev']));
             $markup = max(0, (float) config('services.porkbun.markup_percent', 40));
+            $sandboxMode = (bool) config('services.porkbun.sandbox', true);
             $pricing = $porkbun->pricing();
 
             foreach (array_slice($extensions, 0, 8) as $extension) {
@@ -34,6 +35,11 @@ class DomainSearchController extends Controller
                 $confirmedAvailable = $availability['successful'] && in_array($avail, ['yes', 'available'], true);
                 $confirmedTaken = $availability['successful'] && in_array($avail, ['no', 'unavailable'], true);
                 if (!$confirmedAvailable && !$confirmedTaken) {
+                    continue;
+                }
+                $sandboxResult = filter_var(data_get($response, 'sandbox', false), FILTER_VALIDATE_BOOLEAN);
+                $hasSandboxMarker = is_array($response) && array_key_exists('sandbox', $response);
+                if ($hasSandboxMarker && $sandboxResult !== $sandboxMode) {
                     continue;
                 }
 
@@ -50,7 +56,7 @@ class DomainSearchController extends Controller
                     'domain' => $candidate,
                     'available' => $confirmedAvailable,
                     'premium' => (bool) data_get($response, 'premium', false),
-                    'sandbox' => (bool) data_get($response, 'sandbox', false),
+                    'sandbox' => $sandboxMode,
                     'drypp_price_usd' => $dryppPrice,
                     'renewal_usd' => is_numeric($renewal) && (float) $renewal > 0
                         ? round((float) $renewal * (1 + $markup / 100), 2)

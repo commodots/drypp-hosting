@@ -19,6 +19,26 @@ class PorkbunClient
             return ['successful' => false, 'json' => [], 'error' => 'Porkbun credentials are not configured.'];
         }
 
+        $sandboxConfigured = (bool) config('services.porkbun.sandbox', true);
+        if (config('app.env') === 'production' && $sandboxConfigured) {
+            return [
+                'successful' => false,
+                'json' => [],
+                'error' => 'Porkbun sandbox mode is not allowed in production.',
+            ];
+        }
+
+        if (config('app.env') !== 'testing') {
+            $sandboxKey = str_starts_with((string) $key, 'pk1_sb_');
+            if ($sandboxConfigured !== $sandboxKey) {
+                return [
+                    'successful' => false,
+                    'json' => [],
+                    'error' => 'Porkbun API key mode does not match the configured sandbox mode.',
+                ];
+            }
+        }
+
         $base = rtrim(config('services.porkbun.base_url', 'https://api.porkbun.com/api/json/v3'), '/');
         $request = Http::acceptJson()
             ->asJson()

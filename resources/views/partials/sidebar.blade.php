@@ -69,7 +69,7 @@
         <a href="{{ route('home', absolute: false) }}"><span class="admin-nav-icon">↗</span>View website</a>
     </nav>
     <div class="admin-sidebar-footer">
-        <form method="POST" action="{{ route('logout', absolute: false) }}">@csrf<button type="submit" class="admin-logout">↪ &nbsp;
+        <form method="POST" action="{{ route('logout', absolute: false) }}">@csrf<button type="submit" data-loading-text="Signing out..." class="admin-logout">↪ &nbsp;
                 Sign out</button></form>
         <div style="padding:5px 12px 0">Drypp Admin · {{ date('Y') }}</div>
     </div>

@@ -35,6 +35,8 @@ class PaystackPaymentService
                 ['order_id' => $order->id, 'order_number' => $order->order_number]
             );
         }
+        $this->assertKeyModeMatchesEnvironment($secret, ['order_id' => $order->id]);
+        $this->assertSandboxDomainOrderAllowed($order);
 
         $currency = strtoupper($order->currency ?: 'NGN');
         $allowedCurrencies = array_map('strtoupper', config('services.paystack.currencies', ['NGN']));
@@ -222,6 +224,7 @@ class PaystackPaymentService
                 ['reference' => $reference]
             );
         }
+        $this->assertKeyModeMatchesEnvironment($secret, ['reference' => $reference]);
 
         $attempt = PaymentTransaction::query()->with('order.user')->where('reference', $reference)->first();
         $order = $attempt?->order;
@@ -237,6 +240,7 @@ class PaystackPaymentService
                 ]
             );
         }
+        $this->assertSandboxDomainOrderAllowed($order);
 
         if (in_array($order->status, ['paid', 'processing', 'partially_fulfilled', 'fulfilled'], true)) {
             if ($attempt->status !== 'paid') {
@@ -617,6 +621,42 @@ class PaystackPaymentService
         Log::error($diagnostic, $context);
 
         return new RuntimeException($customerMessage);
+    }
+
+    private function assertKeyModeMatchesEnvironment(string $secret, array $context = []): void
+    {
+        $environment = (string) config('app.env', 'production');
+        if ($environment === 'testing') {
+            return;
+        }
+
+        $expectedPrefix = $environment === 'production' ? 'sk_live_' : 'sk_test_';
+        if (! str_starts_with($secret, $expectedPrefix)) {
+            throw $this->customerSafeFailure(
+                'Paystack key mode does not match the application environment.',
+                $environment === 'production'
+                    ? 'Payments are not configured with a live Paystack key. Please contact support.'
+                    : 'Local and staging checkout requires Paystack test keys. Live keys are blocked outside production.',
+                array_merge($context, [
+                    'environment' => $environment,
+                    'expected_key_mode' => $environment === 'production' ? 'live' : 'test',
+                ])
+            );
+        }
+    }
+
+    private function assertSandboxDomainOrderAllowed(ServiceOrder $order): void
+    {
+        if (config('app.env') !== 'production' || ! config('services.porkbun.sandbox')
+            || ! $order->items()->where('item_type', 'domain_registration')->exists()) {
+            return;
+        }
+
+        throw $this->customerSafeFailure(
+            'Sandbox domain order reached Paystack in production.',
+            'Sandbox domain purchases are disabled in production.',
+            ['order_id' => $order->id]
+        );
     }
 
     private function safeProviderMetadata(array $data): array

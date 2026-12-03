@@ -413,11 +413,13 @@ class CartService
         $availability = $this->porkbun->checkAvailability($domain);
         $response = data_get($availability, 'json.response', []);
         $available = strtolower((string) data_get($response, 'avail', data_get($response, 'availability', '')));
-        $sandboxResponse = (bool) data_get($response, 'sandbox', false);
+        $sandboxResponse = filter_var(data_get($response, 'sandbox', false), FILTER_VALIDATE_BOOLEAN);
         $sandboxConfigured = (bool) config('services.porkbun.sandbox', true);
+        $sandboxMismatch = is_array($response) && array_key_exists('sandbox', $response)
+            && $sandboxResponse !== $sandboxConfigured;
         if (! $availability['successful'] || ! in_array($available, ['yes', 'available'], true)
-            || $sandboxResponse !== $sandboxConfigured) {
-            throw new RuntimeException('Live domain availability could not be confirmed for '.$domain.'.');
+            || $sandboxMismatch) {
+            throw new RuntimeException('Domain availability could not be confirmed by the configured registrar. Please search again.');
         }
 
         $pricing = $this->porkbun->pricing();

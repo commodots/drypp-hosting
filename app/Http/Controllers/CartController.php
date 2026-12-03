@@ -42,7 +42,12 @@ class CartController extends Controller
             return back()->withErrors(['cart' => $exception->getMessage()])->withInput();
         }
 
-        return redirect()->route('cart.index')->with('status', 'The domain was added to your cart.');
+        return redirect()->route('cart.index')->with(
+            'status',
+            (bool) config('services.porkbun.sandbox')
+                ? 'Sandbox domain added. This test registration will not create a live domain.'
+                : 'The domain was added to your cart.'
+        );
     }
 
     public function storeHosting(Request $request, CartService $carts): RedirectResponse

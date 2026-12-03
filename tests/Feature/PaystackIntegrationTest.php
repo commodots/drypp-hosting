@@ -7,6 +7,7 @@ use App\Models\ServiceOrder;
 use App\Models\ServiceOrderItem;
 use App\Models\TransactionalNotification;
 use App\Models\User;
+use App\Services\Payments\PaystackPaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -84,6 +85,31 @@ class PaystackIntegrationTest extends TestCase
         ]);
         $this->assertSame(1, TransactionalNotification::where('event_type', 'payment_confirmed')->count());
         Http::assertSentCount(1);
+    }
+
+    public function test_local_checkout_rejects_live_paystack_keys_before_initializing_payment(): void
+    {
+        config()->set('app.env', 'local');
+        config()->set('services.paystack.secret_key', 'sk_live_not-a-real-key');
+        config()->set('services.paystack.currencies', ['USD']);
+        Http::fake();
+
+        $user = User::factory()->create(['email' => 'local-checkout@example.test']);
+        $order = $this->createOrder($user, 'DRY-LOCAL-TEST', 'DRYPP-LOCAL-TEST');
+
+        try {
+            app(PaystackPaymentService::class)->initializeForOrder(
+                $order,
+                $user->email,
+                route('checkout.callback')
+            );
+            $this->fail('A local checkout must reject live Paystack keys.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('test keys', $exception->getMessage());
+        }
+
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('payment_transactions', 0);
     }
 
     #[DataProvider('invalidPaystackTransactionFields')]

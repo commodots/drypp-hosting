@@ -67,6 +67,29 @@ class CampaignFlowTest extends TestCase
         $response->assertSessionHas('success', 'Campaign saved as draft.');
     }
 
+    public function test_campaign_review_lists_only_the_authenticated_users_contacts()
+    {
+        $user = User::factory()->create();
+        $otherUser = User::factory()->create();
+        Contact::create(['user_id' => $user->id, 'email' => 'campaign-owner@example.test']);
+        Contact::create(['user_id' => $otherUser->id, 'email' => 'other-customer@example.test']);
+
+        $response = $this->actingAs($user)->post(route('campaigns.stepThree'), [
+            'name' => 'Campaign Review',
+            'subject' => 'Hello',
+            'sender_email' => 'sender@example.test',
+            'type' => 'marketing',
+            'body' => 'Campaign content',
+            'format' => 'text',
+            'recipient_type' => 'all',
+            'action' => 'review',
+        ]);
+
+        $response->assertOk()
+            ->assertSee('campaign-owner@example.test')
+            ->assertDontSee('other-customer@example.test');
+    }
+
    public function test_user_can_send_to_individual_contacts()
     {
         $user = User::factory()->create();

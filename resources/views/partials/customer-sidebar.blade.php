@@ -48,7 +48,7 @@
         </div>
         <form method="POST" action="{{ route('logout', absolute: false) }}">
             @csrf
-            <button type="submit" class="customer-logout">↪ &nbsp; Sign out</button>
+            <button type="submit" data-loading-text="Signing out..." class="customer-logout">↪ &nbsp; Sign out</button>
         </form>
     </div>
     <button type="button" id="closeSidebar" aria-label="Close navigation" style="display:none">×</button>

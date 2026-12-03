@@ -65,4 +65,19 @@ class PorkbunClientTest extends TestCase
         $this->assertStringContainsString('explicit feature and customer approval', $result['error']);
         Http::assertNothingSent();
     }
+
+    public function test_local_sandbox_mode_rejects_a_live_porkbun_key_before_requesting_the_api(): void
+    {
+        config()->set('app.env', 'local');
+        config()->set('services.porkbun.sandbox', true);
+        config()->set('services.porkbun.api_key', 'pk1_live_example');
+        config()->set('services.porkbun.secret_key', 'not-a-real-secret');
+        Http::fake();
+
+        $result = app(PorkbunClient::class)->checkAvailability('example.com');
+
+        $this->assertFalse($result['successful']);
+        $this->assertStringContainsString('does not match', $result['error']);
+        Http::assertNothingSent();
+    }
 }

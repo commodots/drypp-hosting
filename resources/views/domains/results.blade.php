@@ -39,7 +39,7 @@
                     <input id="domain-search" name="domain" value="{{ $domain }}" placeholder="yourbusiness.com"
                         autocomplete="off" required>
                 </div>
-                <button class="btn btn-primary" type="submit">Check availability <span aria-hidden="true">↗</span></button>
+                <button class="btn btn-primary" type="submit" data-loading-text="Checking...">Check availability <span aria-hidden="true">↗</span></button>
             </form>
             <p class="domain-search-caption">Clear first-year pricing · Availability confirmed with our registrar</p>
         </section>
@@ -73,7 +73,7 @@
                                 <span class="domain-result-note">Premium domain</span>
                             @endif
                             @if ($result['sandbox'])
-                                <span class="domain-result-note">Sandbox result · cannot be ordered</span>
+                                <span class="domain-result-note">Porkbun sandbox · test registration only</span>
                             @endif
                         </div>
                         @if ($result['renewal_usd'] !== null)
@@ -89,13 +89,12 @@
                         @endif
                         @if (
                             $result['available'] &&
-                                !$result['sandbox'] &&
                                 $result['drypp_price_usd'] !== null &&
                                 (float) $result['drypp_price_usd'] > 0)
                             <form method="POST" action="{{ route('cart.domains.store') }}" class="domain-add-form">
                                 @csrf
                                 <input type="hidden" name="domain" value="{{ $result['domain'] }}">
-                                <button class="btn btn-primary" type="submit">Add to cart <span aria-hidden="true">+</span></button>
+                                <button class="btn btn-primary" type="submit" data-loading-text="Adding...">{{ $result['sandbox'] ? 'Add test domain to cart' : 'Add to cart' }} <span aria-hidden="true">+</span></button>
                             </form>
                         @elseif($result['available'])
                             <button class="btn btn-light" type="button" disabled>Pricing unavailable</button>

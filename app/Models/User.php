@@ -6,6 +6,7 @@ use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class User extends Authenticatable implements MustVerifyEmail
 {
@@ -21,6 +22,7 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function package() { return $this->belongsTo(Package::class); }
     public function campaigns() { return $this->hasMany(Campaign::class); }
+    public function contacts(): HasMany { return $this->hasMany(Contact::class); }
     public function emailsRemaining() { if (!$this->subscription || $this->subscription->status !== 'active') return 0; return $this->subscription->package->email_limit - $this->subscription->emails_used; }
     public function leadsRemaining() { if (!$this->subscription || $this->subscription->status !== 'active') return 0; return $this->subscription->package->lead_limit - $this->subscription->leads_used; }
     public function subscription() { return $this->hasOne(Subscription::class); }

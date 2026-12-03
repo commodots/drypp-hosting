@@ -54,7 +54,7 @@
                             <input type="checkbox" name="remember" class="rounded border-white/20 bg-slate-900 text-cyan-400 focus:ring-cyan-400">
                             Keep me signed in
                         </label>
-                        <button type="submit" class="w-full rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 px-4 py-3 font-bold text-slate-950 transition hover:brightness-110">Sign in</button>
+                        <button type="submit" data-loading-text="Signing in..." class="w-full rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 px-4 py-3 font-bold text-slate-950 transition hover:brightness-110">Sign in</button>
                     </form>
                     <p class="mt-6 text-center text-xs text-slate-500">Protected access to your hosting and domain services.</p>
                 </div>

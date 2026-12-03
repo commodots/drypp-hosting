@@ -15,7 +15,8 @@ class AuthenticationTest extends TestCase
         $response = $this->get('/login');
 
         $response->assertStatus(200)
-            ->assertSee('action="/login"', false);
+            ->assertSee('action="/login"', false)
+            ->assertSee('data-loading-text="Signing in..."', false);
     }
 
     public function test_users_can_authenticate_using_the_login_screen(): void
@@ -50,7 +51,8 @@ class AuthenticationTest extends TestCase
         $this->actingAs($user)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('action="/logout"', false);
+            ->assertSee('action="/logout"', false)
+            ->assertSee('data-loading-text="Signing out..."', false);
 
         $response = $this->post('/logout');
 
