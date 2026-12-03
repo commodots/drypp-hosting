@@ -11,7 +11,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-    $middleware->trustProxies(at: config('app.trusted_proxies') ?: null);
+    $middleware->trustProxies();
     $middleware->append(\App\Http\Middleware\EnforceHttps::class);
     $middleware->alias([
         'admin' => \App\Http\Middleware\AdminMiddleware::class,

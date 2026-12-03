@@ -12,7 +12,7 @@ class CustomerNotificationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_customer_can_only_see_their_delivered_notifications(): void
+    public function test_customer_sees_in_app_messages_regardless_of_email_status_and_only_their_own(): void
     {
         $customer = User::factory()->create(['role' => 'user']);
         $otherCustomer = User::factory()->create(['role' => 'user']);
@@ -73,9 +73,10 @@ class CustomerNotificationTest extends TestCase
             ->assertSee('href="/notifications"', false)
             ->assertSee('Your service update')
             ->assertSee('Your service is ready.')
+            ->assertSee('Failed message')
+            ->assertSee('This message was not delivered.')
             ->assertSee('Hosting is ready')
             ->assertSee('Your hosting account is active.')
-            ->assertDontSee('Failed message')
             ->assertDontSee('Another customer message')
             ->assertDontSee('Private message.')
             ->assertDontSee('Pending service update')

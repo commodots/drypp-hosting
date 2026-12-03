@@ -2,7 +2,7 @@
 @section('title', 'Customer Notifications')
 @section('content')
     <div class="admin-page-heading">
-        <div><h1>Customer Notifications</h1><p>Send and review auditable plain-text customer emails.</p></div>
+        <div><h1>Customer Notifications</h1><p>Send in-app messages and queue auditable plain-text email copies.</p></div>
     </div>
     <section class="admin-panel">
         <h2>Send a notification</h2>
@@ -17,7 +17,7 @@
             <label class="block text-sm">Message
                 <textarea name="body" rows="5" maxlength="10000" required class="mt-1 w-full rounded-lg border border-slate-300 p-3">{{ old('body') }}</textarea>
             </label>
-            <button class="admin-button admin-button-primary" type="submit">Send email</button>
+            <button class="admin-button admin-button-primary" type="submit">Send in-app message</button>
         </form>
     </section>
     <section class="admin-panel">
@@ -30,7 +30,7 @@
             <div class="admin-empty">No customer notifications recorded.</div>
         @else
             <div class="admin-table-wrap"><table class="admin-table">
-                <thead><tr><th>Customer</th><th>Subject</th><th>Message</th><th>Status</th><th>Sent by / at</th></tr></thead>
+                <thead><tr><th>Customer</th><th>Subject</th><th>Message</th><th>Email status</th><th>Sent by / at</th></tr></thead>
                 <tbody>@foreach($notifications as $notification)
                     <tr>
                         <td>{{ $notification->user?->name ?: 'Customer unavailable' }}<br><span>{{ $notification->recipient_email }}</span></td>

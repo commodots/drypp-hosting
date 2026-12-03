@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SendAdminNotificationEmail;
 use App\Models\AdminActivity;
 use App\Models\AdminNotification;
 use App\Models\AdminRefundRequest;
@@ -12,7 +13,7 @@ use App\Models\ServiceOrder;
 use App\Models\User;
 use App\Services\TransactionalNotificationService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class SupportOperationsController extends Controller
@@ -265,43 +266,44 @@ class SupportOperationsController extends Controller
             'recipient_email' => $customer->email,
             'subject' => $validated['subject'],
             'body' => $validated['body'],
-            'status' => 'sending',
+            'status' => 'queued',
         ]);
 
+        $emailQueued = true;
         try {
-            Mail::raw($notification->body, function ($message) use ($notification): void {
-                $message->to($notification->recipient_email)->subject($notification->subject);
-            });
+            SendAdminNotificationEmail::dispatch($notification->id)->afterCommit();
         } catch (Throwable $exception) {
             report($exception);
             $notification->update([
                 'status' => 'failed',
-                'error_code' => class_basename($exception),
+                'error_code' => 'queue_dispatch_failed',
             ]);
-            AdminActivity::record(
-                $request->user(),
-                $request,
-                'notification.sent',
-                'notification',
-                $notification->id,
-                'failed',
-                ['exception' => class_basename($exception)]
-            );
-
-            return back()->withErrors(['notification' => 'The customer notification could not be sent. Check application logs before retrying.']);
+            Log::error('Admin notification email could not be queued.', [
+                'notification_id' => $notification->id,
+                'exception' => class_basename($exception),
+            ]);
+            $emailQueued = false;
         }
 
-        $notification->update(['status' => 'sent', 'sent_at' => now()]);
         AdminActivity::record(
             $request->user(),
             $request,
             'notification.sent',
             'notification',
             $notification->id,
-            'success',
-            ['customer_id' => $customer->id]
+            $emailQueued ? 'success' : 'partial_failure',
+            [
+                'customer_id' => $customer->id,
+                'email_queued' => $emailQueued,
+            ]
         );
 
-        return back()->with('status', 'Customer notification sent and recorded.');
+        if (! $emailQueued) {
+            return back()->withErrors([
+                'notification' => 'The in-app message is visible to the customer, but its email copy could not be queued.',
+            ]);
+        }
+
+        return back()->with('status', 'In-app message delivered; email copy queued.');
     }
 }

@@ -15,9 +15,8 @@ class NotificationController extends Controller
         $userId = $request->user()->id;
         $messages = AdminNotification::query()
             ->where('user_id', $userId)
-            ->where('status', 'sent')
             ->with('sender:id,name')
-            ->latest('sent_at')
+            ->latest('created_at')
             ->paginate(10, ['*'], 'messages_page')
             ->withQueryString();
         $serviceUpdates = TransactionalNotification::query()

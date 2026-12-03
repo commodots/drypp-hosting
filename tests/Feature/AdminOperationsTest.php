@@ -16,9 +16,10 @@ use App\Models\ServiceOrderItem;
 use App\Models\TransactionalNotification;
 use App\Models\User;
 use App\Models\UserService;
+use App\Jobs\SendAdminNotificationEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class AdminOperationsTest extends TestCase
@@ -197,10 +198,7 @@ class AdminOperationsTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $customer = User::factory()->create(['email' => 'notice-customer@example.test']);
-        Mail::shouldReceive('raw')
-            ->once()
-            ->withArgs(fn (string $body): bool => str_contains($body, 'Your domain is active'))
-            ->andReturnNull();
+        Queue::fake();
 
         $this->actingAs($admin)
             ->post(route('admin.notifications.store'), [
@@ -209,16 +207,44 @@ class AdminOperationsTest extends TestCase
                 'body' => 'Your domain is active.',
             ])
             ->assertRedirect()
-            ->assertSessionHas('status');
+            ->assertSessionHas('status', 'In-app message delivered; email copy queued.');
 
         $notification = AdminNotification::firstOrFail();
-        $this->assertSame('sent', $notification->status);
+        $this->assertSame('queued', $notification->status);
         $this->assertSame($customer->email, $notification->recipient_email);
         $this->assertSame('Your domain is active.', $notification->body);
+        Queue::assertPushed(SendAdminNotificationEmail::class, fn (SendAdminNotificationEmail $job): bool => $job->notificationId === $notification->id);
         $this->assertDatabaseHas('admin_activities', [
             'action' => 'notification.sent',
             'result' => 'success',
         ]);
+
+        $this->actingAs($customer)
+            ->get(route('notifications.index'))
+            ->assertOk()
+            ->assertSee('Domain status update')
+            ->assertSee('Your domain is active.');
+    }
+
+    public function test_admin_notification_email_job_updates_delivery_status(): void
+    {
+        $customer = User::factory()->create(['role' => 'user']);
+        $notification = AdminNotification::create([
+            'user_id' => $customer->id,
+            'recipient_email' => $customer->email,
+            'subject' => 'Domain status update',
+            'body' => 'Your domain is active.',
+            'status' => 'queued',
+        ]);
+        \Illuminate\Support\Facades\Mail::shouldReceive('raw')
+            ->once()
+            ->withArgs(fn (string $body): bool => str_contains($body, 'Your domain is active'))
+            ->andReturnNull();
+
+        (new SendAdminNotificationEmail($notification->id))->handle();
+
+        $this->assertSame('sent', $notification->fresh()->status);
+        $this->assertNotNull($notification->fresh()->sent_at);
     }
 
     public function test_hosting_suspend_and_unsuspend_update_provider_and_service_with_audit_records(): void
