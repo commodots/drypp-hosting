@@ -377,6 +377,112 @@
             font-weight: 800
         }
 
+        .admin-user-menu {
+            position: relative
+        }
+
+        .admin-user-trigger {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 8px;
+            border: 1px solid transparent;
+            border-radius: 12px;
+            background: transparent;
+            color: #52617d;
+            font: inherit;
+            text-align: left;
+            cursor: pointer;
+            transition: background .18s, border-color .18s
+        }
+
+        .admin-user-trigger:hover,
+        .admin-user-trigger[aria-expanded="true"] {
+            background: #f5f7fc;
+            border-color: #e4eaf4
+        }
+
+        .admin-user-trigger:focus-visible {
+            outline: 3px solid #4169f54d;
+            outline-offset: 2px
+        }
+
+        .admin-user-details {
+            display: grid;
+            gap: 2px;
+            min-width: 0
+        }
+
+        .admin-user-name {
+            color: #263653;
+            font-size: 12px;
+            font-weight: 750
+        }
+
+        .admin-user-chevron {
+            width: 16px;
+            height: 16px;
+            flex: 0 0 16px;
+            transition: transform .18s
+        }
+
+        .admin-user-trigger[aria-expanded="true"] .admin-user-chevron {
+            transform: rotate(180deg)
+        }
+
+        .admin-user-dropdown {
+            position: absolute;
+            top: calc(100% + 10px);
+            right: 0;
+            z-index: 80;
+            width: 190px;
+            padding: 7px;
+            border: 1px solid #e4eaf4;
+            border-radius: 13px;
+            background: #fff;
+            box-shadow: 0 16px 40px #17233d1c
+        }
+
+        .admin-user-dropdown[hidden] {
+            display: none
+        }
+
+        .admin-user-dropdown a,
+        .admin-user-logout {
+            display: block;
+            width: 100%;
+            padding: 10px 11px;
+            border: 0;
+            border-radius: 8px;
+            background: transparent;
+            color: #34435f;
+            font: inherit;
+            font-size: 12px;
+            font-weight: 650;
+            text-align: left;
+            text-decoration: none;
+            cursor: pointer
+        }
+
+        .admin-user-dropdown a:hover {
+            background: #f3f6fc;
+            color: #3157df
+        }
+
+        .admin-user-dropdown-divider {
+            height: 1px;
+            margin: 5px 3px;
+            background: #e9edf5
+        }
+
+        .admin-user-logout {
+            color: #b42332
+        }
+
+        .admin-user-logout:hover {
+            background: #fff1f2
+        }
+
         .admin-content {
             width: 100%;
             max-width: 1600px;
@@ -687,9 +793,27 @@
                     </div>
                 </div>
                 @auth
-                    <div class="admin-user">
-                        <span class="admin-avatar">{{ strtoupper(substr(auth()->user()->name ?? 'A', 0, 1)) }}</span>
-                        <span class="admin-user-email">{{ auth()->user()->email ?? '' }}</span>
+                    <div class="admin-user-menu" id="adminUserMenu">
+                        <button type="button" class="admin-user-trigger" id="adminUserTrigger"
+                            aria-haspopup="true" aria-expanded="false" aria-controls="adminUserDropdown">
+                            <span class="admin-avatar">{{ strtoupper(substr(auth()->user()->name ?? 'A', 0, 1)) }}</span>
+                            <span class="admin-user-details">
+                                <span class="admin-user-name">{{ auth()->user()->name ?? 'Account' }}</span>
+                                <span class="admin-user-email">{{ auth()->user()->email ?? '' }}</span>
+                            </span>
+                            <svg class="admin-user-chevron" viewBox="0 0 20 20" aria-hidden="true">
+                                <path d="m5 7.5 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </button>
+                        <div class="admin-user-dropdown" id="adminUserDropdown" hidden>
+                            <a href="{{ route('profile.edit') }}">Profile</a>
+                            <a href="{{ route('settings.index') }}">Settings</a>
+                            <div class="admin-user-dropdown-divider"></div>
+                            <form method="POST" action="{{ route('logout', absolute: false) }}">
+                                @csrf
+                                <button type="submit" class="admin-user-logout">Log out</button>
+                            </form>
+                        </div>
                     </div>
                 @else
                     <div class="flex items-center gap-2">
@@ -732,6 +856,27 @@
             overlay?.addEventListener('click', () => setOpen(false));
             document.addEventListener('keydown', e => {
                 if (e.key === 'Escape') setOpen(false)
+            });
+            const userMenu = document.getElementById('adminUserMenu');
+            const userTrigger = document.getElementById('adminUserTrigger');
+            const userDropdown = document.getElementById('adminUserDropdown');
+
+            function setUserMenuOpen(open) {
+                if (!userTrigger || !userDropdown) return;
+                userTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+                userDropdown.hidden = !open;
+            }
+
+            userTrigger?.addEventListener('click', () => {
+                setUserMenuOpen(userTrigger.getAttribute('aria-expanded') !== 'true');
+            });
+
+            document.addEventListener('click', event => {
+                if (userMenu && !userMenu.contains(event.target)) setUserMenuOpen(false);
+            });
+
+            document.addEventListener('keydown', event => {
+                if (event.key === 'Escape') setUserMenuOpen(false);
             });
             document.querySelectorAll('.admin-content form').forEach(form => form.addEventListener('submit', () => {
                 const button = form.querySelector('button[type="submit"],button:not([type])');
