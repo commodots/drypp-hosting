@@ -1,10 +1,10 @@
 <?php
 
-namespace App\Mail;
+namespace App\\Mail;
 
-use Illuminate\Bus\Queueable;
-use Illuminate\Mail\Mailable;
-use Illuminate\Queue\SerializesModels;
+use Illuminate\\Bus\\Queueable;
+use Illuminate\\Mail\\Mailable;
+use Illuminate\\Queue\\SerializesModels;
 
 class TransactionalEmail extends Mailable
 {
@@ -19,7 +19,7 @@ class TransactionalEmail extends Mailable
 
     public function build(): static
     {
-        return $this->text('emails.transactional', [
+        return $this->view('emails.transactional', [
             'greeting' => $this->greeting,
             'lines' => $this->lines,
             'actionLabel' => $this->actionLabel,
