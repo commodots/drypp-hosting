@@ -152,7 +152,7 @@
         }
 
         .customer-sidebar-footer {
-            margin-top: auto;
+            margin-top: 28px;
             padding: 16px 8px 4px;
             border-top: 1px solid #ffffff18
         }
