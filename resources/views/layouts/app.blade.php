@@ -58,15 +58,16 @@
             width: 258px;
             flex: 0 0 258px;
             min-height: 100vh;
+            align-self: stretch;
             background: linear-gradient(180deg, #10213e 0%, #0b1930 100%);
             color: #dce6fb;
             padding: 24px 16px;
             display: flex;
             flex-direction: column;
-            position: sticky;
-            top: 0;
-            height: 100vh;
-            overflow-y: auto;
+            position: relative;
+            top: auto;
+            height: auto;
+            overflow: visible;
             z-index: 60;
             box-shadow: 12px 0 32px rgba(12, 23, 48, .08)
         }
